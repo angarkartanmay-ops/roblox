@@ -6,12 +6,15 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local CombatMath = require(ReplicatedStorage.Shared.CombatMath)
 local Constants = require(ReplicatedStorage.Shared.Constants)
 local Fighters = require(ReplicatedStorage.Shared.Fighters)
+local Gear = require(ReplicatedStorage.Shared.Gear)
 local Phases = require(ReplicatedStorage.Shared.Phases)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Wilds = require(ReplicatedStorage.Shared.Wilds)
 local Hitbox = require("../Lib/Hitbox")
 local Net = require("../Lib/Net")
 local KiService = require("./KiService")
@@ -305,16 +308,48 @@ local function heal(entity: Entity, amount: number)
 end
 CombatService.heal = heal
 
-local function dealDamage(victim: Entity, attacker: Entity?, amount: number, now: number, relation: Relation)
+-- The Far Shore is the ranked arena: between two souls there, gear is softened (Gear.rankedPower /
+-- Gear.rankedArmour) so the 2-minute rounds are won by play. Islands, gods and the Rift keep full gear.
+local function rankedDuel(attacker: Entity?, victim: Entity): boolean
+	if not attacker or attacker.kind ~= "Player" or victim.kind ~= "Player" then
+		return false
+	end
+	if Workspace:GetAttribute("RiftServer") == true or victim.zone == Wilds.RIFT.id then
+		return false
+	end
+	local position = victim.root.Position
+	return Wilds.regionAt(position.X, position.Z) == nil
+end
+
+-- (attacker damage multiplier, victim armour reduction) for one hit.
+local function gearOf(attacker: Entity?, victim: Entity): (number, number)
+	local power = if attacker then attacker.gearPower else 1
+	local armour = victim.gearArmour
+	if rankedDuel(attacker, victim) then
+		return Gear.rankedPower(power), Gear.rankedArmour(armour)
+	end
+	return power, armour
+end
+
+local function dealDamage(
+	victim: Entity,
+	attacker: Entity?,
+	amount: number,
+	now: number,
+	relation: Relation,
+	power: number?
+)
 	if amount > 0 then
 		victim.humanoid:TakeDamage(amount)
 		victim.lastHitTakenAt = now
 		victim.mending = false
 		local name = Registry.nameOf(attacker)
 		victim.damageTakenBy[name] = (victim.damageTakenBy[name] or 0) + amount
-		KiService.onHitLanded(attacker, victim, amount, relation)
+		-- Ki and Thirst follow the hit before gear: a Legendary weapon hits harder, not more often.
+		local base = amount / math.max(power or (if attacker then attacker.gearPower else 1), 0.01)
+		KiService.onHitLanded(attacker, victim, base, relation)
 		if attacker and attacker.kind == "Player" and victim.kind == "Player" then
-			ThirstService.add(amount)
+			ThirstService.add(base)
 		end
 		for _, listener in damageListeners do
 			task.spawn(listener, victim, attacker, amount)
@@ -473,6 +508,9 @@ local function hitElder(
 	local heart = victim.phase or "Wood"
 	local relation: Relation = Phases.relation(attackerPhase, heart)
 	local multiplier = if attacker and attacker.sapUntil > now then 1 + Constants.ELDER_SAP_DAMAGE else 1
+	if attacker then
+		multiplier *= attacker.gearPower
+	end
 	local kind: CombatMath.ElderHit, amount, healed = CombatMath.elderHit(effect.damage, attackerPhase, heart)
 	local flags = bit32.bor(context.flags or 0, Net.relationFlag(relation))
 	local position = elderHitPosition(victim, sourceOf(attacker, context))
@@ -553,6 +591,9 @@ hits.apply = function(attacker: Entity?, victim: Entity, effect: Effect, context
 	end
 
 	local multiplier = if attacker and attacker.sapUntil > now then 1 + Constants.ELDER_SAP_DAMAGE else 1
+	-- the weapon's tier and level (Gear.weaponPower), softened in the ranked arena
+	local gearPower, gearArmour = gearOf(attacker, victim)
+	multiplier *= gearPower
 	local passive = attacker ~= nil and not effect.noPassive and not blocked and effect.damage > 0
 	if passive and attacker and attacker.fighterId == "Hibiki" then
 		local count, beat = CombatMath.rhythm(attacker.rhythmCount, attacker.lastRhythmAt, now, attacker.forceBeat)
@@ -568,10 +609,11 @@ hits.apply = function(attacker: Entity?, victim: Entity, effect: Effect, context
 	local amount = CombatMath.damage(effect.damage, {
 		relation = relation,
 		attackerMultiplier = multiplier,
+		defenderArmor = gearArmour,
 		blocked = blocked,
 		isM1 = context.isM1,
 	})
-	dealDamage(victim, attacker, amount, now, relation)
+	dealDamage(victim, attacker, amount, now, relation, gearPower)
 
 	if not blocked then
 		if effect.stun > 0 then
@@ -1336,7 +1378,10 @@ local function doM1(entity: Entity, fighter: FighterSpec, aim: Vector3?, now: nu
 	if now < entity.m1ReadyAt - 0.06 then
 		return false
 	end
-	local m1 = fighter.m1
+	-- The weapon's soul supplies the chain (Loadout: any Energy wields any weapon).
+	local weaponSoul = if entity.weaponStyle then Fighters.get(entity.weaponStyle) else nil
+	local m1 = (weaponSoul or fighter).m1
+	local styleId = if weaponSoul then weaponSoul.id else fighter.id
 	local index = CombatMath.nextComboIndex(entity.m1Index, entity.lastM1At, now)
 	local finisher = index >= Constants.COMBO_HITS
 	entity.m1Index = index
@@ -1351,7 +1396,7 @@ local function doM1(entity: Entity, fighter: FighterSpec, aim: Vector3?, now: nu
 	entity.actionSlowUntil = now + m1.interval
 
 	local facing = facingOf(entity, aim)
-	Net.MoveFx:FireAllClients(entity.model, fighter.id, Fighters.m1MoveId(index), now, facing, nil)
+	Net.MoveFx:FireAllClients(entity.model, styleId, Fighters.m1MoveId(index), now, facing, nil)
 
 	local effect: Effect = {
 		damage = m1.damage[index],
@@ -1478,9 +1523,10 @@ local function tickBurns()
 			if now >= entity.nextBurnTick then
 				entity.nextBurnTick = now + Constants.BURN_TICK
 				if not entity.safe and not isElderSide(entity) then
-					local amount = CombatMath.roundTenth(entity.burnDps * Constants.BURN_TICK)
 					local source = entity.burnSource
-					dealDamage(entity, source, amount, now, "Neutral")
+					local power, armour = gearOf(source, entity)
+					local amount = CombatMath.roundTenth(entity.burnDps * Constants.BURN_TICK * power * (1 - armour))
+					dealDamage(entity, source, amount, now, "Neutral", power)
 					hitFx(entity, source, amount, Net.FLAG_BURN, entity.root.Position + UP)
 				end
 			end

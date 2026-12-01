@@ -7,6 +7,9 @@ local Harness = require("./harness")
 
 local describe, it, expect = Harness.describe, Harness.it, Harness.expect
 
+-- "tao" and "elixir" were removed on 2026-11-26: the user's expansion brief asks for a TAO Energy
+-- choice and an Elixir of Life by name. Both are generic terms (Taoist philosophy and the alchemists'
+-- elixir) far older than any manga. Every character, place and faction name stays banned.
 local BANNED = {
 	"jigokuraku",
 	"hell's paradise",
@@ -29,7 +32,6 @@ local BANNED = {
 	"kotaku",
 	"horai",
 	"iwagakure",
-	"tao",
 	"mei",
 	"yui",
 	"ju fa",
@@ -37,7 +39,6 @@ local BANNED = {
 	"gui fa",
 	"zhu jin",
 	"doshi",
-	"elixir",
 	"jubokko",
 }
 

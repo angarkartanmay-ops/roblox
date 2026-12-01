@@ -20,7 +20,11 @@
         "Impulse": { "$className": "RemoteEvent" },
         "Teleport": { "$className": "RemoteEvent" },
         "Notify": { "$className": "RemoteEvent" },
-        "WildsFx": { "$className": "RemoteEvent" }
+        "WildsFx": { "$className": "RemoteEvent" },
+        "Request": { "$className": "RemoteEvent" },
+        "ProfileSync": { "$className": "RemoteEvent" },
+        "Boards": { "$className": "RemoteEvent" },
+        "RiftFx": { "$className": "RemoteEvent" }
       }
     },
     "ServerScriptService": {

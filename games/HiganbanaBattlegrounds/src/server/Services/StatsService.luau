@@ -21,6 +21,12 @@ local LILY = Color3.fromRGB(226, 52, 60)
 local GOLD = Color3.fromRGB(255, 205, 120)
 
 local crownListeners: { (Player?) -> () } = {}
+local killListeners: { (Player, Player, Entity, Entity) -> () } = {}
+
+-- A soul killed another soul (credited, ring-outs included): (killer, victim, killer entity, victim entity).
+function StatsService.onKill(listener: (Player, Player, Entity, Entity) -> ())
+	table.insert(killListeners, listener)
+end
 
 local function stat(player: Player, name: string): IntValue?
 	local leaderstats = player:FindFirstChild("leaderstats")
@@ -154,6 +160,9 @@ local function onPlayerDied(entity: Entity)
 		})
 		if CombatMath.isStreakAnnounced(streak) then
 			StatsService.announce(`{killerPlayer.DisplayName} is on a {streak}-soul streak!`, LILY)
+		end
+		for _, listener in killListeners do
+			task.spawn(listener, killerPlayer, victimPlayer, killer, entity)
 		end
 	elseif killer then
 		Net.Notify:FireAllClients("kill", {

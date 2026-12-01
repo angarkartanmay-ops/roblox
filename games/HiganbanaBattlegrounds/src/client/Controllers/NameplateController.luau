@@ -14,7 +14,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Gear = require(ReplicatedStorage.Shared.Gear)
 local Phases = require(ReplicatedStorage.Shared.Phases)
+local Godlike = require("../Lib/Godlike")
 local Remotes = require("../Lib/Remotes")
 local UiKit = require("../Lib/UiKit")
 
@@ -92,6 +94,7 @@ local function makePlate(model: Model): Plate?
 		Font = UiKit.HEAVY_FONT,
 		TextSize = 18,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+		RichText = true,
 		Parent = gui,
 	})
 	UiKit.textStroke(UiKit.OUTLINE, 2).Parent = name
@@ -136,8 +139,23 @@ local function refreshPlates()
 				plate.glyph.Text = if info then info.glyph else ""
 				plate.glyph.TextColor3 = if type(phase) == "string" then Phases.color(phase, true) else UiKit.INK_LIGHT
 				local crowned = player:GetAttribute("LilyCrown") == true
-				plate.name.Text = (if crowned then "✿ " else "") .. player.DisplayName
+				local godlike = player:GetAttribute("Godlike") == true
+				-- the wielded weapon's tier rides after the name: Legendary reads from across the shore
+				local tier = model:GetAttribute("WeaponTier")
+				local rgb = if type(tier) == "string" then Gear.TIER_COLORS[tier] else nil
+				local tag = if rgb and tier ~= "Common"
+					then string.format(
+						' <font color="#%02X%02X%02X">%s</font>',
+						rgb[1],
+						rgb[2],
+						rgb[3],
+						string.upper(tier :: string)
+					)
+					else ""
+				local prefix = if godlike then "GODLIKE " elseif crowned then "✿ " else ""
+				plate.name.Text = prefix .. player.DisplayName .. tag
 				plate.name.TextColor3 = if crowned then UiKit.TRIM else UiKit.INK_LIGHT
+				Godlike.apply(plate.name, godlike)
 				local health = plate.humanoid.Health
 				plate.fill.Size = UDim2.fromScale(math.clamp(health / math.max(plate.humanoid.MaxHealth, 1), 0, 1), 1)
 				plate.gui.Enabled = health > 0 and model:GetAttribute("Mist") ~= true

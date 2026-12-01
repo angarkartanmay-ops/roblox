@@ -21,6 +21,7 @@ return {
 	Dash = remote("Dash"),
 	Mend = remote("Mend"),
 	SelectFighter = remote("SelectFighter"),
+	Request = remote("Request"),
 
 	-- server -> client
 	MoveFx = remote("MoveFx"),
@@ -32,6 +33,9 @@ return {
 	Teleport = remote("Teleport"),
 	Notify = remote("Notify"),
 	WildsFx = remote("WildsFx"),
+	ProfileSync = remote("ProfileSync"),
+	Boards = remote("Boards"),
+	RiftFx = remote("RiftFx"),
 
 	FLAG_BLOCKED = FLAG.BLOCKED,
 	FLAG_PARRIED = FLAG.PARRIED,

@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Fighters = require(ReplicatedStorage.Shared.Fighters)
+local Loadout = require(ReplicatedStorage.Shared.Loadout)
 local Phases = require(ReplicatedStorage.Shared.Phases)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require("../Lib/Remotes")
@@ -180,7 +181,9 @@ local function refreshDetail()
 	detail.glyph.Text = info.glyph
 	detail.name.Text = upper(fighter.displayName)
 	detail.title.Text = fighter.title
-	detail.role.Text = `{upper(fighter.phase)}  ·  {fighter.role}  ·  {stars(fighter.difficulty)}`
+	local energy = Loadout.energy(fighter.phase)
+	local energyName = if energy then energy.name else fighter.phase
+	detail.role.Text = `{upper(energyName)}  ·  {fighter.role}  ·  {stars(fighter.difficulty)}`
 	detail.passive.Text = if fighter.passiveName and fighter.passive
 		then `<b>{fighter.passiveName}:</b> {fighter.passive}`
 		else fighter.blurb
@@ -189,9 +192,13 @@ local function refreshDetail()
 	local function named(icon: string?, text: string): string
 		return if icon then `<font color="{tintHex}">{icon}</font>  {text}` else text
 	end
+	-- the chain comes from the equipped weapon, not the Tao: say which one, and where to change it
+	local weapon = Loadout.weapon(localPlayer:GetAttribute("WeaponType")) or Loadout.weapon(Loadout.DEFAULT_WEAPON)
 	rows[1].key.Text = KEY_LABEL.M1
-	rows[1].name.Text = named(info.glyph, "Four-hit chain")
-	rows[1].line.Text = "Hold to chain; the fourth hit launches. Hold F to block, Q to dash, R to Mend."
+	rows[1].name.Text = named(info.glyph, if weapon then `{weapon.name} chain` else "Four-hit chain")
+	rows[1].line.Text = if weapon
+		then `{weapon.blurb} Your weapon, not your Tao: change it in the Arsenal [B].`
+		else "Hold to chain; the fourth hit launches. Hold F to block, Q to dash, R to Mend."
 	for index, slot in Fighters.SLOTS do
 		local move = Fighters.moveForSlot(fighter, slot)
 		local row = rows[index + 1]
@@ -291,6 +298,7 @@ end
 local function buildSelect(parent: Instance)
 	local gui, root = UiKit.screen("PhaseSelect", 30, parent)
 	selectScreen = gui
+	UiKit.trackModal(gui)
 	gui.Enabled = false
 	UiKit.new("Frame", {
 		Name = "Dim",
@@ -306,7 +314,7 @@ local function buildSelect(parent: Instance)
 		Name = "Heading",
 		Position = UDim2.fromOffset(40, 22),
 		Size = UDim2.fromOffset(700, 52),
-		Text = "CHOOSE YOUR PHASE",
+		Text = "CHOOSE YOUR TAO",
 		Font = UiKit.TITLE_FONT,
 		TextSize = 46,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -316,9 +324,11 @@ local function buildSelect(parent: Instance)
 	UiKit.label({
 		Name = "Subheading",
 		Position = UDim2.fromOffset(42, 70),
-		Size = UDim2.fromOffset(640, 24),
-		Text = "Rim arrows: each phase feeds the next.  Inner star: each phase overcomes the one it points at.",
+		Size = UDim2.fromOffset(660, 44),
+		Text = "Your Tao gives abilities 1-4 and the ultimate; your weapon (Arsenal, B) gives the chain.\nRim arrows: each phase feeds the next.  Star: each overcomes the one it points at.",
 		TextSize = 15,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = UiKit.INK_DIM,
 		Parent = root,
@@ -502,6 +512,38 @@ local function buildSelect(parent: Instance)
 		cross = cross,
 	}
 	refreshDetail()
+
+	-- Compact (phone) layout: drop the heading, lift the wheel and the detail panel to the top and
+	-- shrink the screen's reference to their bounding box, so everything draws ~17% larger.
+	local heading = root:FindFirstChild("Heading") :: GuiObject?
+	local subheading = root:FindFirstChild("Subheading") :: GuiObject?
+	UiKit.onViewport(function()
+		local compact = UiKit.isCompact()
+		if heading then
+			heading.Visible = not compact
+		end
+		if subheading then
+			subheading.Visible = not compact
+		end
+		-- larger move text on a phone (two lines still fit each row)
+		for _, row in detail.rows :: { { [string]: TextLabel } } do
+			row.line.TextSize = if compact then 15 else 13
+			row.name.TextSize = if compact then 20 else 18
+		end
+		if compact then
+			wheel.Position = UDim2.fromOffset(10, 90)
+			panel.Position = UDim2.fromOffset(560, 0)
+			close.AnchorPoint = Vector2.new(0, 0)
+			close.Position = UDim2.fromOffset(470, 0)
+			UiKit.setReference(root, Vector2.new(1250, 615))
+		else
+			wheel.Position = UDim2.fromOffset(40, 140)
+			panel.Position = UDim2.fromOffset(560, 96)
+			close.AnchorPoint = Vector2.new(1, 0)
+			close.Position = UDim2.new(1, -40, 0, 22)
+			UiKit.setReference(root, UiKit.REFERENCE)
+		end
+	end)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -535,6 +577,7 @@ local RECAP_WIDTH = 700
 
 local function buildRecap(parent: Instance)
 	local gui, root = UiKit.screen("DeathRecap", 25, parent)
+	UiKit.trackModal(gui)
 	recapScreen = gui
 	gui.Enabled = false
 	-- One card holds everything, buttons and countdown included, and grows to what it has to say;

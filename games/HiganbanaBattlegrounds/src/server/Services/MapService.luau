@@ -34,6 +34,8 @@ for _, region in Wilds.REGIONS do
 	local zone: FarShore.Zone = { name = region.id, center = region.center, radius = region.radius, rule = "nopvp" }
 	table.insert(wildZones, zone)
 end
+-- Yomi (the Rift) is open battle: friendly fire is on around the Master God.
+table.insert(wildZones, { name = Wilds.RIFT.id, center = Wilds.RIFT.center, radius = Wilds.RIFT.radius, rule = "ffa" })
 
 function MapService.zoneAt(position: Vector3): FarShore.Zone?
 	local zone = FarShore.zoneAt(position.X, position.Z)

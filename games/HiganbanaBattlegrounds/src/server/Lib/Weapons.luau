@@ -6,10 +6,19 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Gear = require(ReplicatedStorage.Shared.Gear)
 local Phases = require(ReplicatedStorage.Shared.Phases)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 type FighterSpec = Types.FighterSpec
+
+-- What to build: the Energy's soul gives the worn kit and the aura, the weapon's soul the held
+-- weapon. Tiers dress both (Gear.TIER_COLORS): Rare and up glow, Legendary turns gold.
+export type Look = {
+	weapon: FighterSpec?,
+	weaponTier: string?,
+	armourTier: string?,
+}
 
 local Weapons = {}
 
@@ -417,25 +426,130 @@ local function addAura(root: BasePart, color: Color3)
 	aura.Parent = root
 end
 
--- Dress a freshly spawned character as `fighter`.
-function Weapons.equip(character: Model, humanoid: Humanoid, fighter: FighterSpec)
+local function tierColor(tier: string?): Color3
+	local rgb = Gear.TIER_COLORS[tier or "Common"] or Gear.TIER_COLORS.Common
+	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
+end
+
+local function sparkles(parent: BasePart, color: Color3, rate: number, name: string)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = name
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 1
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(0.5, 1)
+	emitter.Speed = NumberRange.new(0.5, 1.5)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	emitter.Parent = parent
+end
+
+-- Tier dressing on a built weapon: Rare and Epic glow in their colour, Legendary goes gold and burns.
+local function dressWeaponTier(weapon: Model, tier: string)
+	local index = Gear.TIER_INDEX[tier] or 1
+	weapon:SetAttribute("Tier", tier)
+	if index <= 1 then
+		return
+	end
+	local color = tierColor(tier)
+	local parts: { BasePart } = {}
+	for _, child in weapon:GetChildren() do
+		if child:IsA("BasePart") then
+			table.insert(parts, child)
+		elseif child:IsA("Trail") then
+			child.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+			child.Lifetime = if index >= 4 then 0.32 else 0.22
+			child.LightEmission = 1
+		end
+	end
+	for position, part in parts do
+		if index >= 4 then
+			part.Color = part.Color:Lerp(color, 0.65)
+			if position % 2 == 0 then
+				part.Material = Enum.Material.Neon
+			end
+		elseif index >= 3 and position % 3 == 0 then
+			part.Color = part.Color:Lerp(color, 0.5)
+		end
+	end
+	local head = parts[#parts]
+	if head then
+		local light = Instance.new("PointLight")
+		light.Name = "TierLight"
+		light.Color = color
+		light.Range = 4 + index * 2
+		light.Brightness = 0.6 + index * 0.3
+		light.Parent = head
+		sparkles(head, color, index * 4, "TierSparkles")
+	end
+end
+
+-- Armour: pauldrons and a sash in the tier's colour; Legendary adds a gold halo and aura.
+local function dressArmour(rig: Rig, folder: Model, tier: string)
+	local index = Gear.TIER_INDEX[tier] or 1
+	folder:SetAttribute("Tier", tier)
+	local color = tierColor(tier)
+	local chest = rig.chest
+	if not chest then
+		return
+	end
+	local kit: Kit = { folder = folder, color = color, accent = color }
+	local material = if index >= 4 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	local sideX = chest.Size.X / 2 + 0.1
+	for _, side in { -1, 1 } do
+		makePart(kit, chest, CFrame.new(side * sideX, chest.Size.Y / 2 - 0.05, 0) * CFrame.Angles(0, 0, side * 0.35), {
+			Size = Vector3.new(0.9, 0.3, 1.1),
+			Color = if index >= 4 then color else color:Lerp(Color3.new(0.1, 0.1, 0.12), 0.35),
+			Material = if index >= 3 then Enum.Material.Metal else Enum.Material.SmoothPlastic,
+		})
+	end
+	makePart(kit, chest, CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(35)), {
+		Size = Vector3.new(0.25, chest.Size.Y * 1.25, chest.Size.Z + 0.12),
+		Color = color,
+		Material = material,
+	})
+	if index >= 4 then
+		local head = rig.head
+		if head then
+			for step = 0, 11 do
+				local angle = step / 12 * math.pi * 2
+				makePart(
+					kit,
+					head,
+					CFrame.new(0, head.Size.Y / 2 + 0.9, 0) * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -0.75),
+					{ Size = Vector3.new(0.2, 0.08, 0.2), Color = color, Material = Enum.Material.Neon }
+				)
+			end
+		end
+		sparkles(chest, color, 10, "LegendaryAura")
+	end
+end
+
+-- Dress a freshly spawned character: `fighter` is the Energy's soul (worn kit, aura); `look`
+-- names the weapon's soul and the gear tiers (nil: the Energy's own weapon, Common).
+function Weapons.equip(character: Model, humanoid: Humanoid, fighter: FighterSpec, look: Look?)
 	local rig = rigOf(character, humanoid)
 	if not rig or character.Parent == nil then
 		return
 	end
 	local color = Color3.new(fighter.color[1], fighter.color[2], fighter.color[3])
 	local accent = Color3.new(fighter.accent[1], fighter.accent[2], fighter.accent[3])
+	local weaponSoul = if look and look.weapon then look.weapon else fighter
+	local weaponColor = Color3.new(weaponSoul.color[1], weaponSoul.color[2], weaponSoul.color[3])
+	local weaponAccent = Color3.new(weaponSoul.accent[1], weaponSoul.accent[2], weaponSoul.accent[3])
 
 	local weapon = Instance.new("Model")
 	weapon.Name = "Weapon"
-	weapon:SetAttribute("Weapon", fighter.weapon)
+	weapon:SetAttribute("Weapon", weaponSoul.weapon)
 	weapon.Parent = character
-	local builder = BUILDERS[fighter.weapon]
+	local builder = BUILDERS[weaponSoul.weapon]
 	if builder then
-		builder({ folder = weapon, color = color, accent = accent }, rig)
+		builder({ folder = weapon, color = weaponColor, accent = weaponAccent }, rig)
 	else
-		warn(`[Weapons] no builder for {fighter.weapon}`)
+		warn(`[Weapons] no builder for {weaponSoul.weapon}`)
 	end
+	dressWeaponTier(weapon, if look and look.weaponTier then look.weaponTier else "Common")
 
 	local kit = Instance.new("Model")
 	kit.Name = "Kit"
@@ -449,10 +563,37 @@ function Weapons.equip(character: Model, humanoid: Humanoid, fighter: FighterSpe
 		end
 	end
 
+	local armour = Instance.new("Model")
+	armour.Name = "Armour"
+	armour.Parent = character
+	dressArmour(rig, armour, if look and look.armourTier then look.armourTier else "Common")
+
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
 		addAura(root, Phases.color(fighter.phase))
 	end
+end
+
+-- Re-dress the tiers in place after a Forge level or a purchase (no respawn needed).
+function Weapons.retier(character: Model, humanoid: Humanoid, fighter: FighterSpec, look: Look)
+	for _, name in { "Weapon", "Kit", "Armour" } do
+		local old = character:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
+	end
+	-- the swing-trail attachments live on the hands, not in the Weapon model
+	for _, descendant in character:GetDescendants() do
+		if descendant:IsA("Attachment") and (descendant.Name == "TrailBase" or descendant.Name == "TrailTip") then
+			descendant:Destroy()
+		end
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local aura = root and root:FindFirstChild("PhaseAura")
+	if aura then
+		aura:Destroy()
+	end
+	Weapons.equip(character, humanoid, fighter, look)
 end
 
 -- The Lily Crown: a ring of red spider-lily petals worn by the Elder's top damage dealer.

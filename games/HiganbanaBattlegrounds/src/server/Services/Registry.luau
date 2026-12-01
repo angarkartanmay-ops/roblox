@@ -19,8 +19,11 @@ export type Entity = {
 	root: BasePart,
 	player: Player?,
 	kind: EntityKind,
-	fighterId: string?,
+	fighterId: string?, -- the Energy's soul (abilities, passives)
+	weaponStyle: string?, -- the weapon's soul (M1 chain); nil = the Energy's own
 	phase: Types.PhaseId?,
+	gearPower: number, -- weapon tier multiplier on all damage dealt (Gear.weaponPower)
+	gearArmour: number, -- armour damage reduction 0..Gear.ARMOUR_CAP
 	hitRadius: number,
 	baseWalkSpeed: number,
 	baseJumpPower: number,
@@ -135,7 +138,10 @@ function Registry.register(model: Model, humanoid: Humanoid, root: BasePart, kin
 		player = player,
 		kind = kind,
 		fighterId = nil,
+		weaponStyle = nil,
 		phase = nil,
+		gearPower = 1,
+		gearArmour = 0,
 		hitRadius = 0,
 		baseWalkSpeed = humanoid.WalkSpeed,
 		baseJumpPower = humanoid.JumpPower,

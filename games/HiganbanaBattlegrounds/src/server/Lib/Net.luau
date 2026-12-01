@@ -21,6 +21,7 @@ local Net = {
 	Dash = remote("Dash"),
 	Mend = remote("Mend"),
 	SelectFighter = remote("SelectFighter"),
+	Request = remote("Request"), -- (action, ...) loadout, forge, shop, rift
 	-- server -> clients
 	MoveFx = remote("MoveFx"),
 	PhaseFx = remote("PhaseFx"),
@@ -31,6 +32,9 @@ local Net = {
 	Teleport = remote("Teleport"),
 	Notify = remote("Notify"),
 	WildsFx = remote("WildsFx"),
+	ProfileSync = remote("ProfileSync"),
+	Boards = remote("Boards"),
+	RiftFx = remote("RiftFx"),
 }
 
 -- HitFx flags (bit field, shared with the client through Constants.FLAG)
@@ -83,6 +87,29 @@ function Net.allow(player: Player, cost: number?): boolean
 	return true
 end
 
+-- Menu requests (equip, Forge, Shop, Rift) have their own, slower bucket so clicking through the
+-- Arsenal never starves combat input, and combat spam never locks the menus.
+local REQUEST_BURST = 8
+local REQUEST_REFILL = 2
+local requestBuckets: { [Player]: Bucket } = {}
+
+function Net.allowRequest(player: Player, cost: number?): boolean
+	local now = os.clock()
+	local bucket = requestBuckets[player]
+	if not bucket then
+		bucket = { tokens = REQUEST_BURST, last = now }
+		requestBuckets[player] = bucket
+	end
+	bucket.tokens = math.min(REQUEST_BURST, bucket.tokens + (now - bucket.last) * REQUEST_REFILL)
+	bucket.last = now
+	local price = cost or 1
+	if bucket.tokens < price then
+		return false
+	end
+	bucket.tokens -= price
+	return true
+end
+
 local function finite(value: number): boolean
 	return value == value and math.abs(value) < 1e6
 end
@@ -116,6 +143,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	buckets[player] = nil
+	requestBuckets[player] = nil
 end)
 
 return Net

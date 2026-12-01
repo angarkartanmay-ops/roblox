@@ -1,27 +1,27 @@
 {
   "title": "Higanbana Battlegrounds",
   "slug": "HiganbanaBattlegrounds",
-  "pitch": "Wake among the red spider lilies on the far shore of the river of the dead, master one of the Five Phases and out-fight every other soul, while every hit you land spills Ki that wakes the Thirsting Elder, a tree that only the right phase can wound.",
+  "pitch": "Wake among the red spider lilies on the far shore of the river of the dead, channel one of the five Tao Energies with any weapon, climb the two-minute ranked rounds into the global daily Top 50 to Ascend, hunt the six gods of the Wilds for the pieces of the Elixir of Life, and betray your own party in Yomi for the last hit on the Master God and a month of GODLIKE.",
   "core_loop": [
-    "choose a phase fighter at the Ferry Landing (or counter-pick from the death recap)",
-    "fight other souls in the dry riverbed, reading Overcome / Resisted / Feeding / Drawing on every target",
-    "spend the Ki your hits earn on an ultimate or on a Mend",
-    "score kills, streaks and Lily Petals; a death returns you to the landing to re-pick",
-    "spilled Ki fills the Thirst; the Thirsting Elder wakes and only the phase that overcomes its heart can wound it; fell it for Petals, Elder's Sap and the Lily Crown"
+    "pick a Tao Energy (abilities 1-4 and the ultimate) and a weapon (the M1 chain) in the Arsenal; mix any of the 25 pairs",
+    "fight other souls on the Far Shore in globally aligned 2-minute ranked rounds; round kills feed the global daily board",
+    "reach the daily Top 50 once to Ascend: the bridges and ferry lanterns to the six god islands open for good",
+    "clear creature camps for Soul Points and fell the six gods for Ichor and, the first time, their piece of the Elixir of Life",
+    "forge weapons and armour Common -> Rare -> Epic with Soul Points and Ichor; Legendary and Forge Surges are sold for Robux",
+    "combine all six pieces at the shrine, invite a party (friends across servers too), cross into Yomi and land the last hit on the Master God while friendly fire is on",
+    "the last hitter earns the GOLDEN badge and an animated GODLIKE name on every board and nameplate for 30 days"
   ],
-  "win_condition": "No round end (the genre's sandbox free-for-all). A session is won by topping the server Petal board; each awakening of the Thirsting Elder is won when the server fells it inside 4 minutes, and its top damage dealer wears the Lily Crown.",
+  "win_condition": "Each 2-minute round is won by the most kills on the Far Shore (podium of three). A day is won on the global daily board; its Top 50 Ascend. The game's crown is the last hit on the Master God in Yomi: GOLDEN plus 30 days of GODLIKE.",
   "lose_condition": "Health reaches 0, or a fall off the shore into the mist: the streak is lost and the soul returns to the Ferry Landing after 4 s. If the Elder is not felled within 4 minutes it drinks its fill, sinks back and pays nobody.",
   "players": {
     "min": 1,
-    "max": 12
+    "max": 20
   },
   "session_minutes": 15,
   "out_of_scope": [
-    "saving anything between sessions (no DataStore or ProfileStore this build)",
-    "shop, Robux, game passes, developer products",
-    "quests, levels, unlocks, daily rewards",
-    "teams, parties, duels-on-request and trading",
-    "more than five fighters, a second map, PvE mobs other than the Elder and its Sap Sprouts",
+    "paid random rewards (no loot boxes or gacha): every Robux product is a direct, named purchase",
+    "trading, clans and guilds",
+    "a second place file: the Rift runs in a reserved server of this same place",
     "voice lines, cutscenes, custom chat, localization",
     "any name, character, design, power, place or plot from the anime the brief referenced (the banned list lives in tests/originality.spec.luau, which scans src/, design/*.json and default.project.json)"
   ],
@@ -318,7 +318,7 @@
     }
   ],
   "config": {
-    "MaxPlayersPerServer": 12,
+    "MaxPlayersPerServer": 20,
     "RespawnSeconds": 4,
     "LandingSafeRadius": 40,
     "PhaseSwitchOutOfCombatSeconds": 8,
@@ -408,17 +408,13 @@
     "art_direction": "Ukiyo-e afterlife at eternal dusk: ink-black silhouettes, crimson spider lilies, bone-white stone and mist, aged gold for coins and lanterns. Stylised and hand-painted with chunky shapes that read on a phone; no photoreal PBR. Every asset class matches: meshes painted with paint_texture.py in the shared palette, phase accent colours (Wood green, Fire vermilion, Earth ochre, Metal silver-white, Water indigo) only on fighter kit and phase effects; VFX share those accents and use crimson Ki motes as the universal hit language; UI is brush-stroke bars on lacquer-black panels with gold trim; lighting is Future with a low sun, teal-grey fog and bloom on lilies and lanterns. Players keep their own avatar plus a fighter kit (a weapon and one worn piece).",
     "audio": "Music per state: Ferry Landing and select (calm shakuhachi and koto), riverbed fighting (a low-intensity taiko loop that ducks under combat), Elder awake (intense taiko and shamisen), Elder enraged (a faster layer), Elder felled (the reward fanfare). Ambience: dusk wind, bell crickets, creaking stranded hulls, a distant temple bell. SFX roles in design/sfx.json: per-weapon swings, hit tiers with an Overcome accent, block, parry, guard break, dash, Ki full, Mend, every ability, passive and ultimate, every Elder attack and heart change, UI, death and respawn.",
     "technical_architecture": "A fork of the Tidebell Battlegrounds engine (games/TidebellBattlegrounds/src), made in section 2: one server Script bootstrapping service modules, one client LocalScript bootstrapping controllers, Remotes declared in default.project.json; no Knit, so the Knit template new_game.py laid down is replaced. Shared pure modules, Lune-tested with no Roblox globals: Phases, Fighters, CombatMath, ElderRules, Poses, VfxCatalog. Engine services: Players, RunService, ReplicatedStorage, CollectionService, TweenService, Debris, PhysicsService collision groups, Workspace raycasts and spatial queries, SoundService, Lighting (Atmosphere, Bloom, ColorCorrection, SunRays), Animator and AnimationController for authored clips. Tooling: Rojo, Lune, selene, StyLua, luau-lsp, the roblox-map builder output loaded by MapService. A combat trace behind workspace attribute HiganCombatDebug prints why each intent was refused and each hit check's candidates.",
-    "data_saving": {
-      "declined": "Session-only stats this build (scope law: no datastore). Petals, kills, streaks and the Lily Crown reset when the server closes, so nothing can be lost to a failed save. Next update: ProfileStore with session locking via roblox-data-stores."
-    },
+    "data_saving": "Session-locked raw DataStore (DataService, store HiganSoul_v1; HiganSoul_Studio_v1 in Studio): Energy, weapon, gear tiers and levels, Soul Points, Ichor, Elixir pieces, Ascended, all-time kills, GOLDEN, godlikeUntil and the last 200 purchase receipts. Lock expiry 10 min, autosave 150 s, BindToClose flush, forgiving versioned Profile.migrate. When DataStores are unreachable the server runs in memory mode, says so on the HUD and refuses Robux receipts so none are lost.",
     "security": "Server-authoritative. Clients send only intents: Action(slot, aimUnit), SetBlock(bool), Dash(direction), Mend(bool), SelectFighter(id). The server checks argument types, NaN and unit length on vectors, rate-limits every remote per player, and decides cooldowns, stun/silence/root state, hit detection, relation multipliers, damage, Ki, Mend conditions, phase switching (out of combat 8 s), the safe and no-PvP zones, kill credit, Elder contribution and every reward. Ki earned on the training beach is rolled back on leaving it.",
-    "multiplayer": "Up to 12 players per server (the VFX and animation budget on phones). Free-for-all. When a player leaves, their projectiles, grabs, rings and binds end, kill credit for anyone they damaged in the last 10 s passes to the next-highest damager, and their Elder contribution is dropped; the Elder's health is fixed at awakening. Solo play works: the dummies and an Elder scaled to one player.",
-    "monetisation": {
-      "declined": "No Robux this build (out_of_scope). When it comes it is cosmetic only (Lily Crown variants, Ki colours, weapon skins), never power."
-    },
-    "economy": "One currency, Lily Petals, used as a session score. Enters: +5 per kill, +2 per streak step above 2, +30 for an Elder contribution of at least 4% of its health. Leaves: never, because there is no shop in scope, so nothing can inflate; it ranks the server board and resets with the server.",
-    "retention": "In a session: the Elder wakes every 5 to 7 minutes on a busy server, streak call-outs, the Lily Crown, and twenty phase matchups to learn. Across days: weak by design this build, because nothing persists (no datastore, out of scope); the next update adds saving, daily phase challenges and cosmetic unlocks.",
-    "social": "Leaderboard (leaderstats: Petals, Kills, Streak), kill feed, server-wide streak and Elder announcements, the visible Lily Crown, and the Elder's grab that another player can break to free you. Declined: friends lists, parties, teams, trading and chat features beyond default Roblox chat."
+    "multiplayer": "Up to 20 players per server, free-for-all on the Far Shore. Rounds align across servers from server time. The daily board is a MemoryStore sorted map; all-time kills an OrderedDataStore; GODLIKE names a DataStore list broadcast with MessagingService. The Rift is a reserved server of this place (party of up to 8, friends invited across servers via MessagingService); friendly fire is on there.",
+    "monetisation": "Developer products only (src/shared/Products.luau): Legendary weapon x5 (799 R$), Legendary Godrobe (699), Forge Surge +1 / +5 levels (49 / 199), Soul Point and Ichor bundles. Legendary is Robux-only and clearly stronger (3.5x damage vs 2.8x for a maxed Epic, 42% armour, gold flame and halo). ProcessReceipt is idempotent through profile.receipts. No random rewards.",
+    "economy": "Lily Petals stay a session score. Persistent: Soul Points (creatures and gods) buy Forge levels; Ichor (gods, the Master God) buys tier-ups and levels from +5. Sinks: every Forge level costs base x 1.32^level; tier-ups need a maxed item. Robux sources: Legendary items, Forge Surges and bundles; levels bought past max are refunded at 1500 Soul Points each.",
+    "retention": "Daily: the global board resets at UTC midnight and Top 50 Ascends. Long term: six Elixir pieces, Forge levels and tiers, and the 30-day GODLIKE name, which must be re-won to keep.",
+    "social": "Round, daily and all-time boards (HUD window and a world board at the landing), round podium, kill feed, Rift party invites (this server and online friends), and the betrayal in Yomi: one crown per party."
   },
   "asset_plan": [
     {

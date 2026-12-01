@@ -204,7 +204,8 @@ end
 
 -- The fighter's idle stance, looped on the local clock (it only has to look alive, not agree).
 local function idleFor(model: Model): (CompiledPose?, Sequence?)
-	local fighterId = model:GetAttribute("Fighter")
+	local style = model:GetAttribute("WeaponStyle") -- the stance follows the weapon in hand
+	local fighterId = if type(style) == "string" then style else model:GetAttribute("Fighter")
 	if type(fighterId) ~= "string" then
 		return nil, nil
 	end

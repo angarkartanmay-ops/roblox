@@ -1,4 +1,4 @@
--- Raises the three Wilds islands in the Edit DataModel and dresses them with Part-built props.
+-- Raises the six Wilds islands in the Edit DataModel and dresses them with Part-built props.
 -- Run in Studio's Edit mode (Play stopped), then save the place:
 --   loadstring(game:GetService("HttpService"):GetAsync("http://127.0.0.1:8767/build_wilds.lua"))()
 -- Reads every position from ReplicatedStorage.Shared.Wilds (src/shared/Wilds.luau), so the islands,
@@ -158,6 +158,21 @@ local function column(region, x, z, seed, spots, poolList)
 		end
 	elseif region.id == "RobeShallows" then
 		if math.noise(x / 30, z / 30, seed + 5) > 0.3 then
+			material = Enum.Material.Mud
+		end
+	elseif region.id == "CourtOfTen" then
+		-- the paved approach to the judge's court
+		local d = distanceToSegment(x, z, region.bridgeTo[1], region.bridgeTo[2], region.arena[1], region.arena[2])
+		if d < 7 or math.sqrt((x - region.arena[1]) ^ 2 + (z - region.arena[2]) ^ 2) < region.arenaRadius + 4 then
+			material = Enum.Material.Pavement
+			top = math.min(top, region.ground + 0.3)
+		end
+	elseif region.id == "BellFoundry" then
+		if math.noise(x / 26, z / 26, seed + 7) > 0.35 then
+			material = Enum.Material.Asphalt
+		end
+	elseif region.id == "RootHollow" then
+		if math.noise(x / 34, z / 34, seed + 9) > 0.3 then
 			material = Enum.Material.Mud
 		end
 	end
@@ -830,24 +845,330 @@ local function dressShallows(region, folder)
 	end
 end
 
+-- Scattered props on an island, away from the arena and the bridge road.
+local function scatter(region, count, seed, minDistance, place)
+	local cx, cz = region.center[1], region.center[2]
+	local ax, az = region.arena[1], region.arena[2]
+	local rng = Random.new(seed)
+	for _ = 1, count do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(minDistance, region.radius - 22)
+		local x, z = cx + math.cos(a) * d, cz + math.sin(a) * d
+		local arena = math.sqrt((x - ax) ^ 2 + (z - az) ^ 2)
+		local road = distanceToSegment(x, z, region.bridgeTo[1], region.bridgeTo[2], ax, az)
+		local cf = base(x, z, rng:NextNumber(0, 360))
+		if cf and arena > region.arenaRadius + 8 and road > 12 then
+			place(cf, rng)
+		end
+	end
+end
+
+local function entranceFrame(region)
+	local cx, cz = region.center[1], region.center[2]
+	local inward = Vector3.new(cx - region.bridgeTo[1], 0, cz - region.bridgeTo[2]).Unit
+	local entrance = Vector3.new(region.bridgeTo[1], 0, region.bridgeTo[2]) + inward * 8
+	return base(entrance.X, entrance.Z, math.deg(math.atan2(-inward.X, -inward.Z)))
+end
+
+local function tree(parent, cf, height, crown, rng)
+	local m = model(parent, "Tree")
+	part(m, {
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(height, 2, 2),
+		CFrame = cf * CFrame.new(0, height / 2, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = rgb(74, 56, 40),
+		Material = Enum.Material.Wood,
+	})
+	for _ = 1, 4 do
+		part(m, {
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * rng:NextNumber(7, 11),
+			CFrame = cf * CFrame.new(rng:NextNumber(-3, 3), height + rng:NextNumber(-1.5, 2.5), rng:NextNumber(-3, 3)),
+			Color = crown,
+			CanCollide = false,
+		})
+	end
+end
+
+local function dressRootHollow(region, folder)
+	local ax, az = region.arena[1], region.arena[2]
+	local green = rgb(110, 220, 120)
+	-- the first tree, behind the arena: a vast trunk with roots spread over the hollow
+	local treeCf = base(ax - 0.7 * region.arenaRadius, az + 0.7 * region.arenaRadius, 45)
+	if treeCf then
+		local m = model(folder, "FirstTree")
+		local bark = rgb(66, 52, 40)
+		part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(60, 14, 14), CFrame = treeCf * CFrame.new(0, 28, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = bark, Material = Enum.Material.Wood })
+		for index = 1, 7 do
+			local a = index / 7 * math.pi * 2
+			local p0 = (treeCf * CFrame.new(0, 2, 0)).Position
+			local p1 = (treeCf * CFrame.new(math.cos(a) * 22, -1, math.sin(a) * 22)).Position
+			part(m, { Name = "Root", Size = Vector3.new(3.4, 3.4, (p1 - p0).Magnitude), CFrame = CFrame.lookAt((p0 + p1) / 2, p1), Color = bark, Material = Enum.Material.Wood })
+		end
+		local rng = Random.new(71)
+		for _ = 1, 9 do
+			part(m, {
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.one * rng:NextNumber(18, 26),
+				CFrame = treeCf * CFrame.new(rng:NextNumber(-14, 14), 60 + rng:NextNumber(-6, 8), rng:NextNumber(-14, 14)),
+				Color = if rng:NextNumber() < 0.5 then rgb(70, 132, 70) else rgb(96, 150, 72),
+				CanCollide = false,
+			})
+		end
+		for _ = 1, 8 do
+			local spark = part(m, {
+				Name = "Spore",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.one * 1.2,
+				CFrame = treeCf * CFrame.new(rng:NextNumber(-18, 18), rng:NextNumber(20, 50), rng:NextNumber(-18, 18)),
+				Color = green,
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+			})
+			glow(spark, green, 14, 0.8)
+		end
+	end
+	arenaRing(folder, region, green, 12)
+	-- Hanging Roots: root curtains from a fallen trunk
+	local roots = campFrame("HangingRoots", 0, -16, 0)
+	if roots then
+		part(folder, { Name = "FallenTrunk", Shape = Enum.PartType.Cylinder, Size = Vector3.new(34, 4, 4), CFrame = roots * CFrame.new(0, 11, 0), Color = rgb(70, 54, 40), Material = Enum.Material.Wood })
+		for index = -7, 7 do
+			part(folder, { Name = "HangingRoot", Size = Vector3.new(0.5, 9, 0.5), CFrame = roots * CFrame.new(index * 2.2, 6.5, math.sin(index) * 0.8), Color = rgb(96, 76, 52), Material = Enum.Material.Wood, CanCollide = false })
+		end
+		for _, side in { -1, 1 } do
+			part(folder, { Size = Vector3.new(2.5, 11, 2.5), CFrame = roots * CFrame.new(side * 16, 5.5, 0), Color = rgb(70, 54, 40), Material = Enum.Material.Wood })
+		end
+	end
+	-- Sap Wells: glowing amber pools rimmed with stone
+	local wells = campFrame("SapWells", 0, 0, 0)
+	if wells then
+		for index = 0, 2 do
+			local a = index * 2.1
+			local cf = wells * CFrame.new(math.cos(a) * 14, 0, math.sin(a) * 14)
+			local g = groundAt(cf.Position.X, cf.Position.Z)
+			if g then
+				local sap = part(folder, { Name = "Sap", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 8, 8), CFrame = CFrame.new(g + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(255, 170, 60), Material = Enum.Material.Neon, CanCollide = false })
+				glow(sap, rgb(255, 170, 60), 16, 1)
+				part(folder, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.9, 9.4, 9.4), CFrame = CFrame.new(g) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(120, 112, 96), Material = Enum.Material.Limestone })
+			end
+		end
+	end
+	-- Wither Ring: a circle of dead grey stumps
+	local ring = campFrame("WitherRing", 0, 0, 0)
+	if ring then
+		for index = 1, 10 do
+			local a = index / 10 * math.pi * 2
+			local cf = ring * CFrame.new(math.cos(a) * 18, 0, math.sin(a) * 18)
+			local g = groundAt(cf.Position.X, cf.Position.Z)
+			if g then
+				local h = 3 + (index % 3) * 2
+				part(folder, { Name = "DeadStump", Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, 2.6, 2.6), CFrame = CFrame.new(g + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(110, 104, 96), Material = Enum.Material.Wood })
+			end
+		end
+	end
+	local entrance = entranceFrame(region)
+	if entrance then
+		torii(folder, entrance, 14, 13, rgb(84, 120, 70))
+	end
+	scatter(region, 34, 77, 35, function(cf, rng)
+		tree(folder, cf, rng:NextNumber(10, 18), if rng:NextNumber() < 0.6 then rgb(74, 136, 74) else rgb(110, 150, 70), rng)
+	end)
+end
+
+local function dressBellFoundry(region, folder)
+	local ax, az = region.arena[1], region.arena[2]
+	local silver = rgb(220, 226, 236)
+	-- the great bell, hung in a timber frame behind the arena
+	local bellCf = base(ax + 0.7 * region.arenaRadius, az + 0.7 * region.arenaRadius, -45)
+	if bellCf then
+		local m = model(folder, "GreatBell")
+		local timber = rgb(60, 44, 34)
+		for _, side in { -1, 1 } do
+			part(m, { Size = Vector3.new(3, 34, 3), CFrame = bellCf * CFrame.new(side * 12, 17, 0), Color = timber, Material = Enum.Material.Wood })
+		end
+		part(m, { Size = Vector3.new(30, 3, 4), CFrame = bellCf * CFrame.new(0, 34, 0), Color = timber, Material = Enum.Material.Wood })
+		part(m, { Size = Vector3.new(32, 1.4, 6), CFrame = bellCf * CFrame.new(0, 36, 0), Color = rgb(40, 36, 38), Material = Enum.Material.Slate })
+		part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(16, 14, 14), CFrame = bellCf * CFrame.new(0, 24, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(96, 104, 98), Material = Enum.Material.Metal })
+		part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 14, CFrame = bellCf * CFrame.new(0, 31, 0), Color = rgb(96, 104, 98), Material = Enum.Material.Metal })
+		part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 15.6, 15.6), CFrame = bellCf * CFrame.new(0, 16.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(80, 88, 82), Material = Enum.Material.Metal })
+		local mouth = part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 12, 12), CFrame = bellCf * CFrame.new(0, 16, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = silver, Material = Enum.Material.Neon, CanCollide = false })
+		glow(mouth, silver, 30, 1)
+	end
+	arenaRing(folder, region, silver, 12)
+	-- Casting Pits: furnaces with molten mouths
+	for _, offset in { { -14, 0, 90 }, { 14, 0, -90 }, { 0, 16, 180 } } do
+		local cf = campFrame("CastingPits", offset[1], offset[2], offset[3])
+		if cf then
+			local m = model(folder, "Furnace")
+			part(m, { Size = Vector3.new(9, 9, 9), CFrame = cf * CFrame.new(0, 4.5, 0), Color = rgb(70, 60, 56), Material = Enum.Material.Slate })
+			part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(9, 3, 3), CFrame = cf * CFrame.new(0, 13.5, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(56, 50, 48), Material = Enum.Material.Slate })
+			local mouth = part(m, { Size = Vector3.new(4, 3.2, 0.4), CFrame = cf * CFrame.new(0, 3, -4.6), Color = rgb(255, 120, 40), Material = Enum.Material.Neon, CanCollide = false })
+			glow(mouth, rgb(255, 120, 40), 20, 1.6)
+		end
+	end
+	-- Nail Rack: tall racks bristling with iron nails
+	for _, offset in { { -10, -8, 15 }, { 10, 8, -15 }, { 0, -18, 0 } } do
+		local cf = campFrame("NailRack", offset[1], offset[2], offset[3])
+		if cf then
+			local m = model(folder, "NailRack")
+			for _, side in { -1, 1 } do
+				part(m, { Size = Vector3.new(1, 8, 1), CFrame = cf * CFrame.new(side * 5, 4, 0), Color = rgb(60, 44, 34), Material = Enum.Material.Wood })
+			end
+			part(m, { Size = Vector3.new(11, 6, 0.6), CFrame = cf * CFrame.new(0, 5, 0), Color = rgb(74, 56, 42), Material = Enum.Material.WoodPlanks })
+			for ix = -4, 4, 2 do
+				for iy = 0, 2 do
+					part(m, { Name = "Nail", Size = Vector3.new(0.25, 0.25, 2.2), CFrame = cf * CFrame.new(ix, 3 + iy * 2, -1.2), Color = rgb(150, 152, 160), Material = Enum.Material.Metal, CanCollide = false })
+				end
+			end
+		end
+	end
+	-- Slag Heap: dark slag mounds
+	local slag = campFrame("SlagHeap", 0, 0, 0)
+	if slag then
+		local rng = Random.new(91)
+		for _ = 1, 9 do
+			local cf = slag * CFrame.new(rng:NextNumber(-20, 20), 0, rng:NextNumber(-20, 20))
+			local g = groundAt(cf.Position.X, cf.Position.Z)
+			if g then
+				boulder(folder, CFrame.new(g), rng:NextNumber(4, 9), rgb(46, 42, 44))
+			end
+		end
+	end
+	local entrance = entranceFrame(region)
+	if entrance then
+		torii(folder, entrance, 14, 13, rgb(70, 72, 80))
+		brazier(folder, entrance * CFrame.new(-10, 0, 0), silver)
+		brazier(folder, entrance * CFrame.new(10, 0, 0), silver)
+	end
+	scatter(region, 26, 93, 30, function(cf, rng)
+		if rng:NextNumber() < 0.5 then
+			local m = model(folder, "Anvil")
+			part(m, { Size = Vector3.new(2, 2, 2), CFrame = cf * CFrame.new(0, 1, 0), Color = rgb(56, 54, 58), Material = Enum.Material.Metal })
+			part(m, { Size = Vector3.new(4.4, 1.2, 1.8), CFrame = cf * CFrame.new(0, 2.6, 0), Color = rgb(66, 64, 70), Material = Enum.Material.Metal })
+		else
+			boulder(folder, cf, rng:NextNumber(3, 7), rgb(60, 56, 56))
+		end
+	end)
+end
+
+local function dressCourtOfTen(region, folder)
+	local ax, az = region.arena[1], region.arena[2]
+	local vermilion = rgb(255, 90, 50)
+	-- the judge's dais at the arena's far side: a raised desk and the mirror that shows every deed
+	local daisCf = base(ax, az + region.arenaRadius + 12, 180)
+	if daisCf then
+		local m = model(folder, "JudgementDais")
+		local lacquer = rgb(150, 30, 30)
+		part(m, { Size = Vector3.new(40, 4, 18), CFrame = daisCf * CFrame.new(0, 2, 0), Color = rgb(70, 60, 58), Material = Enum.Material.Slate })
+		part(m, { Size = Vector3.new(24, 6, 5), CFrame = daisCf * CFrame.new(0, 7, -2), Color = lacquer })
+		part(m, { Size = Vector3.new(26, 0.8, 6), CFrame = daisCf * CFrame.new(0, 10.4, -2), Color = rgb(40, 30, 28) })
+		for _, side in { -1, 1 } do
+			part(m, { Size = Vector3.new(3, 26, 3), CFrame = daisCf * CFrame.new(side * 17, 17, 5), Color = lacquer })
+		end
+		part(m, { Size = Vector3.new(40, 3, 5), CFrame = daisCf * CFrame.new(0, 31, 5), Color = rgb(40, 30, 28) })
+		local mirror = part(m, { Name = "Mirror", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 14, 14), CFrame = daisCf * CFrame.new(0, 19, 6) * CFrame.Angles(0, math.rad(90), 0), Color = rgb(255, 200, 150), Material = Enum.Material.Neon, Transparency = 0.2, CanCollide = false })
+		glow(mirror, rgb(255, 160, 110), 40, 1.6)
+	end
+	arenaRing(folder, region, vermilion, 14)
+	-- Waiting Bench: long benches of the newly dead
+	for index = -2, 2 do
+		local cf = campFrame("WaitingBench", 0, index * 6, 0)
+		if cf then
+			part(folder, { Name = "Bench", Size = Vector3.new(18, 0.8, 2.4), CFrame = cf * CFrame.new(0, 2, 0), Color = rgb(96, 72, 54), Material = Enum.Material.WoodPlanks })
+			for _, side in { -1, 1 } do
+				part(folder, { Size = Vector3.new(0.8, 2, 2), CFrame = cf * CFrame.new(side * 8, 1, 0), Color = rgb(70, 52, 40), Material = Enum.Material.Wood })
+			end
+		end
+	end
+	-- Scale of Sins: a great balance with two pans
+	local scale = campFrame("ScaleOfSins", 0, 0, 0)
+	if scale then
+		local m = model(folder, "Scale")
+		local brass = rgb(176, 140, 70)
+		part(m, { Size = Vector3.new(6, 1.4, 6), CFrame = scale * CFrame.new(0, 0.7, 0), Color = rgb(70, 60, 58), Material = Enum.Material.Slate })
+		part(m, { Size = Vector3.new(1.4, 18, 1.4), CFrame = scale * CFrame.new(0, 9, 0), Color = brass, Material = Enum.Material.Metal })
+		part(m, { Size = Vector3.new(20, 0.8, 0.8), CFrame = scale * CFrame.new(0, 18, 0) * CFrame.Angles(0, 0, math.rad(8)), Color = brass, Material = Enum.Material.Metal })
+		for _, side in { -1, 1 } do
+			local y = 18 - side * 1.4 - 7
+			part(m, { Size = Vector3.new(0.2, 7, 0.2), CFrame = scale * CFrame.new(side * 9.6, y + 3.5, 0), Color = brass, Material = Enum.Material.Metal, CanCollide = false })
+			part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 6, 6), CFrame = scale * CFrame.new(side * 9.6, y, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = brass, Material = Enum.Material.Metal })
+		end
+	end
+	-- Scribes' Hall: low desks and scroll shelves
+	for _, offset in { { -14, -8, 90 }, { -14, 2, 90 }, { -14, 12, 90 }, { 14, -8, -90 }, { 14, 2, -90 }, { 14, 12, -90 } } do
+		local cf = campFrame("ScribesHall", offset[1], offset[2], offset[3])
+		if cf then
+			part(folder, { Name = "Desk", Size = Vector3.new(6, 1.6, 3), CFrame = cf * CFrame.new(0, 0.8, 0), Color = rgb(120, 34, 30) })
+			part(folder, { Name = "Scroll", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 0.5, 0.5), CFrame = cf * CFrame.new(0, 1.9, 0), Color = rgb(236, 226, 200), CanCollide = false })
+		end
+	end
+	-- shelves flank the paved road (it runs through the hall), never across it
+	for _, side in { -1, 1 } do
+		local shelves = campFrame("ScribesHall", side * 22, 2, side * 90)
+		if shelves then
+			part(folder, { Name = "ScrollShelf", Size = Vector3.new(24, 10, 3), CFrame = shelves * CFrame.new(0, 5, 0), Color = rgb(70, 46, 36), Material = Enum.Material.WoodPlanks })
+		end
+	end
+	local entrance = entranceFrame(region)
+	if entrance then
+		torii(folder, entrance, 16, 15, rgb(190, 40, 34))
+		brazier(folder, entrance * CFrame.new(-11, 0, 0), vermilion)
+		brazier(folder, entrance * CFrame.new(11, 0, 0), vermilion)
+	end
+	-- braziers along the paved road
+	local from = Vector3.new(region.bridgeTo[1], 0, region.bridgeTo[2])
+	local to = Vector3.new(ax, 0, az)
+	local dir = (to - from).Unit
+	local right = Vector3.new(-dir.Z, 0, dir.X)
+	local length = (to - from).Magnitude - region.arenaRadius - 6
+	local distance = 18
+	while distance < length do
+		for _, side in { -1, 1 } do
+			local p = from + dir * distance + right * side * 9
+			local cf = base(p.X, p.Z, 0)
+			if cf then
+				brazier(folder, cf, vermilion)
+			end
+		end
+		distance += 22
+	end
+	scatter(region, 24, 101, 30, function(cf, rng)
+		if rng:NextNumber() < 0.5 then
+			sotoba(folder, cf, rng:NextNumber(4, 7))
+		else
+			stupa(folder, cf, rng:NextNumber(0.9, 1.3))
+		end
+	end)
+end
+
 ---------------------------------------------------------------------------------------------------
 
 local report = {}
 for index, region in Wilds.REGIONS do
 	buildIsland(region, index * 13.7)
+	task.wait() -- fresh voxels are not raycastable until the next frame
 end
+task.wait(0.5)
 -- terrain first, then everything that stands on it
 for _, region in Wilds.REGIONS do
 	local folder = Instance.new("Folder")
 	folder.Name = region.id
 	folder.Parent = root
+	task.wait()
 	buildBridge(region, folder)
 	if region.id == "Gatewaste" then
 		dressGatewaste(region, folder)
 	elseif region.id == "LanternRoad" then
 		dressLanternRoad(region, folder)
-	else
+	elseif region.id == "RobeShallows" then
 		dressShallows(region, folder)
+	elseif region.id == "RootHollow" then
+		dressRootHollow(region, folder)
+	elseif region.id == "BellFoundry" then
+		dressBellFoundry(region, folder)
+	elseif region.id == "CourtOfTen" then
+		dressCourtOfTen(region, folder)
 	end
 	local landing = groundAt(region.bridgeTo[1], region.bridgeTo[2])
 	local arena = groundAt(region.arena[1], region.arena[2])

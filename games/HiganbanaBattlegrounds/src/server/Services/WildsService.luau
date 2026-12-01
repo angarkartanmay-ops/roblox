@@ -17,6 +17,8 @@ local Wilds = require(ReplicatedStorage.Shared.Wilds)
 local Creatures = require("../Lib/Creatures")
 local Net = require("../Lib/Net")
 local CombatService = require("./CombatService")
+local DataService = require("./DataService")
+local EconomyService = require("./EconomyService")
 local Registry = require("./Registry")
 local StatsService = require("./StatsService")
 local StatusService = require("./StatusService")
@@ -34,6 +36,8 @@ type Slot = {
 	camp: Camp?,
 	anchor: Vector3, -- x, z of the camp or arena (y unused)
 	scatter: number,
+	noRespawn: boolean?, -- the Rift's Master God: one life only
+	health: number?, -- overrides the spec's health (the Master God scales with its party)
 }
 
 type Wild = {
@@ -50,6 +54,15 @@ type Wild = {
 	lastTargetAt: number,
 	wanderAt: number,
 	damage: { [Player]: number },
+	spawnedAt: number,
+}
+
+export type Defeat = {
+	spec: Creature,
+	killer: Player?, -- the last hit, credited inside KILL_CREDIT_WINDOW
+	sharers: { Player }, -- every soul that dealt BOSS_SHARE of its health
+	damage: { [Player]: number },
+	region: Region,
 }
 
 local WildsService = {}
@@ -71,6 +84,18 @@ local folder: Folder
 local lanterns: Folder
 local wilds: { [Entity]: Wild } = {}
 local random = Random.new()
+local defeatListeners: { (Defeat) -> () } = {}
+
+-- Only Ascended souls may set foot on a god island (RoundService: a day's Top 50).
+local function isAscended(player: Player): boolean
+	local data = DataService.get(player)
+	return data ~= nil and data.ascended
+end
+
+-- A god or the Master God fell.
+function WildsService.onBossDefeated(listener: (Defeat) -> ())
+	table.insert(defeatListeners, listener)
+end
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -119,12 +144,24 @@ local function onDeath(wild: Wild)
 	if wild.boss then
 		local share = entity.humanoid.MaxHealth * Wilds.BOSS_SHARE
 		local names = {}
+		local sharers: { Player } = {}
 		for player, dealt in wild.damage do
 			if dealt >= share and player.Parent == Players then
 				StatsService.addPetals(player, spec.petals)
-				StatsService.toast(player, `+{spec.petals} Petals for felling {spec.name}`)
+				EconomyService.rewardKill(player, spec)
 				table.insert(names, player.DisplayName)
+				table.insert(sharers, player)
 			end
+		end
+		local defeat: Defeat = {
+			spec = spec,
+			killer = killerPlayer,
+			sharers = sharers,
+			damage = wild.damage,
+			region = wild.slot.region,
+		}
+		for _, listener in defeatListeners do
+			task.spawn(listener, defeat)
 		end
 		if #names > 0 then
 			ThirstService.add(spec.thirst)
@@ -140,7 +177,7 @@ local function onDeath(wild: Wild)
 		end
 	elseif killerPlayer then
 		StatsService.addPetals(killerPlayer, spec.petals)
-		StatsService.toast(killerPlayer, `+{spec.petals} Petals  ·  {spec.name}`)
+		EconomyService.rewardKill(killerPlayer, spec)
 		ThirstService.add(spec.thirst)
 	end
 
@@ -148,6 +185,9 @@ local function onDeath(wild: Wild)
 	task.delay(1.4, function()
 		model:Destroy()
 	end)
+	if wild.slot.noRespawn then
+		return
+	end
 	local wait = if wild.boss then Wilds.BOSS_RESPAWN else (if wild.slot.camp then wild.slot.camp.respawn else 30)
 	task.delay(wait, function()
 		spawnSlot(wild.slot)
@@ -174,6 +214,10 @@ spawnSlot = function(slot: Slot)
 	end
 
 	local model, humanoid, root = Creatures.build(spec)
+	if slot.health then
+		humanoid.MaxHealth = slot.health
+		humanoid.Health = slot.health
+	end
 	local facing = random:NextNumber(0, math.pi * 2)
 	model:PivotTo(CFrame.new(ground + UP * (3 * spec.scale + 0.3)) * CFrame.Angles(0, facing, 0))
 	model.Parent = folder
@@ -212,6 +256,7 @@ spawnSlot = function(slot: Slot)
 		lastTargetAt = 0,
 		wanderAt = Registry.now() + random:NextNumber(2, 8),
 		damage = {},
+		spawnedAt = Registry.now(),
 	}
 	wilds[entity] = wild
 
@@ -771,6 +816,13 @@ local function buildLanterns()
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = part
 		prompt.Triggered:Connect(function(player)
+			if not isAscended(player) then
+				StatsService.toast(
+					player,
+					"The lanterns carry only the Ascended: reach a day's Top 50, or win 5 rounds."
+				)
+				return
+			end
 			if player:GetAttribute(`Visited_{region.id}`) ~= true then
 				StatsService.toast(player, `Walk the bridge to {region.title} once to light this lantern.`)
 				return
@@ -806,10 +858,27 @@ local function buildLanterns()
 	end
 end
 
+local function bounce(entity: Entity, region: Region)
+	local player = entity.player
+	local back = groundAt(region.bridgeFrom[1], region.bridgeFrom[2])
+		or Vector3.new(region.bridgeFrom[1], 56, region.bridgeFrom[2])
+	CombatService.teleport(entity, CFrame.new(back + UP * 4))
+	if player then
+		StatsService.toast(
+			player,
+			`Only the Ascended may cross to {region.title}: reach a day's Top 50, or win 5 rounds (3+ kills).`
+		)
+	end
+end
+
 local function onZoneChanged(entity: Entity, _previous: string?, current: string?)
 	local player = entity.player
 	local region = Wilds.region(current)
 	if not player or not region then
+		return
+	end
+	if not isAscended(player) then
+		bounce(entity, region)
 		return
 	end
 	local key = `Visited_{region.id}`
@@ -820,6 +889,77 @@ local function onZoneChanged(entity: Entity, _previous: string?, current: string
 end
 
 ---------------------------------------------------------------------------------------------------
+
+-- Spawn a one-life boss outside the islands (the Rift's Master God). Returns its entity.
+function WildsService.spawnBoss(specId: string, region: Region, health: number?): Entity?
+	local spec = Wilds.creature(specId)
+	if not spec then
+		return nil
+	end
+	spawnSlot({
+		spec = spec,
+		region = region,
+		camp = nil,
+		anchor = Vector3.new(region.arena[1], 0, region.arena[2]),
+		scatter = 0,
+		noRespawn = true,
+		health = health,
+	})
+	for entity, wild in wilds do
+		if wild.spec.id == specId and wild.slot.region == region then
+			return entity
+		end
+	end
+	return nil
+end
+
+-- Remove every creature of `specId` (the Rift closing on a failed fight).
+function WildsService.despawn(specId: string)
+	for entity, wild in wilds do
+		if wild.spec.id == specId then
+			wilds[entity] = nil
+			entity.model:Destroy()
+		end
+	end
+end
+
+-- Debug: fell a boss outright, credited to `player`.
+function WildsService.debugKill(specId: string, player: Player?)
+	for entity, wild in wilds do
+		if wild.spec.id == specId then
+			local attacker = if player then Registry.forPlayer(player) else nil
+			if attacker then
+				entity.lastAttacker = attacker
+				entity.lastAttackedAt = Registry.now()
+				wild.damage[player :: Player] = entity.humanoid.MaxHealth
+			end
+			entity.humanoid.Health = 0
+			return true
+		end
+	end
+	return false
+end
+
+-- A heart that turns through the phases (Enma, the Master God).
+local function cycle(wild: Wild, now: number)
+	local spec = wild.spec
+	if not spec.phaseCycle then
+		return
+	end
+	local phase = Wilds.cyclePhase(spec, now - wild.spawnedAt)
+	local entity = wild.entity
+	if entity.phase ~= phase then
+		entity.phase = phase :: any
+		entity.model:SetAttribute("Phase", phase)
+		Net.WildsFx:FireAllClients(
+			entity.model,
+			spec.id,
+			"Phase",
+			now,
+			{ origin = entity.root.Position, phase = phase }
+		)
+	end
+end
 
 -- A snapshot for the server Debug hook.
 function WildsService.debug(): { { [string]: any } }
@@ -857,8 +997,13 @@ function WildsService.init(_self: any)
 end
 
 function WildsService.start(_self: any)
-	buildLanterns()
-	for _, region in Wilds.REGIONS do
+	-- a Rift server holds only Yomi and its Master God (RiftService)
+	local islands = Workspace:GetAttribute("RiftServer") ~= true
+	if islands then
+		buildLanterns()
+	end
+	local regions: { Region } = if islands then Wilds.REGIONS else {}
+	for _, region in regions do
 		local boss = Wilds.creature(region.boss)
 		if boss then
 			spawnSlot({
@@ -870,7 +1015,8 @@ function WildsService.start(_self: any)
 			})
 		end
 	end
-	for _, camp in Wilds.CAMPS do
+	local camps: { Camp } = if islands then Wilds.CAMPS else {}
+	for _, camp in camps do
 		local region = Wilds.region(camp.region)
 		if not region then
 			continue
@@ -891,6 +1037,7 @@ function WildsService.start(_self: any)
 		local now = Registry.now()
 		for entity, wild in wilds do
 			if Registry.isAlive(entity) then
+				cycle(wild, now)
 				think(wild, now)
 			end
 		end

@@ -250,6 +250,13 @@ local function onWildsFx(model: Model?, creatureId: unknown, attackId: unknown, 
 		Effects.flash(model, Color3.fromRGB(255, 60, 40), 0.8)
 		Effects.shockwave(origin - UP * 3 * creature.scale, Color3.fromRGB(255, 60, 40), 22, 0.9)
 		return
+	elseif attackId == "Phase" then
+		-- a cycling heart turned: flash the new phase so souls can re-read Overcome / Resisted
+		local phase = if type(info.phase) == "string" then info.phase else creature.phase
+		local color = Phases.color(phase)
+		Effects.flash(model, color, 0.6)
+		Effects.shockwave(origin - UP * 3 * creature.scale, color, 16, 0.6)
+		return
 	end
 
 	local attack = Wilds.attack(creatureId, attackId)
@@ -583,7 +590,7 @@ local function buildHud()
 	gui = UiKit.new("ScreenGui", {
 		Name = "WildsHud",
 		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, -- the minimap stays clear of a phone's notch
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 11,
 		Parent = localPlayer:WaitForChild("PlayerGui"),
@@ -710,7 +717,7 @@ local function buildHud()
 	})
 	local miniScale = Instance.new("UIScale")
 	miniScale.Parent = mini
-	UiKit.autoScale(miniScale, 0.55, 1.4)
+	UiKit.autoScale(miniScale, 0.55, 1.4, "device")
 	local window = UiKit.new("Frame", {
 		Name = "Window",
 		Position = UDim2.fromOffset(4, 4),
@@ -919,7 +926,10 @@ local function step()
 			local enraged = boss:GetAttribute("Enraged") == true
 			bossBar.name.Text = string.upper(creature.name) .. (if enraged then "  ·  ENRAGED" else "")
 			bossBar.name.TextColor3 = if enraged then Color3.fromRGB(255, 110, 90) else UiKit.PAPER
-			bossBar.epithet.Text = creature.epithet
+			local heart = boss:GetAttribute("Phase")
+			bossBar.epithet.Text = if creature.phaseCycle and type(heart) == "string"
+				then `{creature.epithet}  ·  HEART: {string.upper(heart)}`
+				else creature.epithet
 			bossBar.glyph.Text = creature.glyph
 			bossBar.fill.BackgroundColor3 = if enraged then Color3.fromRGB(255, 70, 40) else UiKit.LACQUER
 			local top = 44 + (if elderBarVisible() then 100 * hudScale() else 0)

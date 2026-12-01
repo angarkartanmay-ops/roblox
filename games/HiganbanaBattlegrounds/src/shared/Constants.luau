@@ -4,7 +4,7 @@
 
 local Constants = {
 	-- server
-	MAX_PLAYERS = 12,
+	MAX_PLAYERS = 20,
 	RESPAWN_SECONDS = 4,
 	LANDING_SAFE_RADIUS = 40,
 	PHASE_SWITCH_OOC = 8, -- seconds out of combat before a fighter may switch away from the landing

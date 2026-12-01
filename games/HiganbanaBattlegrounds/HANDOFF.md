@@ -136,6 +136,97 @@ The user asked for NPC enemies and bosses, creative characters built in Studio i
 - No second player was available.
 - Sounds still cannot play on this network.
 
+## Path of the Six Gods (2026-11-26)
+
+The user sent a new concept: ranked PvP rounds, Energy + weapon loadouts, tiered gear with a
+Robux-only Legendary tier, six god islands that drop the Elixir of Life, and a Master God in a
+hidden dimension where the last hit earns GOLDEN plus 30 days of GODLIKE. The user chose:
+global daily Top 50 (Ascend once, permanent), mix-and-match loadout, Legendary Robux-only.
+
+**Done (all on disk, gates green: 394 tests, selene 0/0, stylua clean, luau-lsp 0 errors).**
+- Shared: `Gear`, `Loadout`, `Rounds`, `Profile`, `Products`; `Wilds` grew to 6 islands
+  (Root Hollow / Kukunochi, Bell Foundry / Kanayago, Court of Ten / Enma added), 9 camps, the
+  Rift region and the Master God Yomotsu (14000 HP base, phase-cycling heart).
+- Server: `DataService`, `LeaderboardService`, `RoundService`, `EconomyService`, `ShopService`,
+  `RiftService`; gear power and armour wired into `CombatService`; Ascended gate on bridges and
+  ferry lanterns in `WildsService`.
+- Client: `LeaderboardController` (HUD round pill, soul panel, boards window, podium, world
+  board), `ArsenalController` (TAO / WEAPONS / ARMOUR / SHOP), `RiftController` (party panel,
+  invites, Yomi countdowns, GOLDEN banner), `Lib/Godlike` shimmer on nameplates and boards.
+- Specs: `tests/gear.spec.luau`, `tests/loadout.spec.luau`. The gear spec caught a maxed Epic
+  (2.8x) equalling a fresh Legendary; Legendary is now 3.5x.
+- `work/map/build_wilds.lua` dresses the three new islands (First Tree, Great Bell, Judgement Dais).
+
+**Decisions.**
+- Raw session-locked DataStore instead of ProfileStore: the game has no Wally dependencies.
+- One god currency (Ichor) instead of per-god materials.
+- `tao` and `elixir` removed from the originality ban list: generic words the user asked for.
+- The Rift is a reserved server of this same place; in Studio `Debug:Invoke("rift")` runs it in place.
+
+**Built and playtested in Studio (2026-11-26).** Backup first: `places/HiganbanaBattlegrounds.pre-sixgods.rbxl`.
+`build_wilds.lua` raised all six islands (it now yields a frame after each terrain write: fresh
+voxels are not raycastable in the same frame), and the place is saved. Verified in play:
+- M1 on a dummy: Common 4.8, Epic 8.4 (1.75x), Legendary 16.8 (3.5x).
+- Forge: 10 levels cost 1883 Soul Points + 15 Ichor; tier-up 900 + 6; mock Legendary Godrobe -> 220 max HP.
+- Round kills -> forced finish -> daily #1 -> Ascended; a non-Ascended soul is bounced to the bridge
+  foot; an Ascended one stays. First Kukunochi kill: +250 Soul, +4 Ichor, its Elixir piece.
+- Shrine combine -> party panel -> launch consumes 6 pieces -> Yomi (Studio in-place) -> Yomotsu
+  wakes at 9000 HP -> last hit: GOLDEN, 30 days GODLIKE, gold banner, GODLIKE on the boards -> sent home.
+- UI fixes found in play: Six Gods HUD moved off the minimap (top right, under the kill feed), lists
+  top-aligned, podium hidden under the boards window, Rift screen above Phase Select.
+Unproven: real DataStore / MemoryStore / MessagingService / reserved-server teleport (needs a
+published place), friendly fire between two real players in Yomi (needs 2 clients).
+
+## Pre-publish audit (2026-11-26)
+
+Runtime sweep: all 25 Tao x weapon combos cast M1, abilities 1-4 and the ultimate with 0 errors
+(Fire's ultimate only "failed" when cast inside Thunder Roll's 1.5 s self-lock, which is by design).
+Fixed:
+- DataService: a failed load no longer saves default data over the real record (the soul plays
+  `unsaved`, the client sees `memory = true`); a soul that leaves mid-load has its lock released;
+  `flush` returns whether the save landed; new `isPersistent` / `isNew`.
+- ShopService: PurchaseGranted only after the save lands; a retried receipt re-attempts the save
+  instead of trusting memory; prompts and receipts refused for an unsaved soul.
+- RiftService: crossings retry 3 times (TeleportAsync errors and TeleportInitFailed) and refund the
+  six pieces if the summoner never crosses; the trip home retries, then kicks with a rejoin message;
+  a closed or full Rift sends late arrivals home; far joins only accept codes this server relayed
+  to that player; `localRift` connections are cleaned up.
+- LeaderboardService: a MemoryStore error pauses the cloud daily board for 5 min (was: off until the
+  server dies); kills scored meanwhile are queued and resent.
+- RoundService: the same victim counts at most `Rounds.SAME_VICTIM_CAP` (2) kills per round
+  (alt farming), spec'd in `loadout.spec`.
+- Net: menu requests (equip, Forge, Shop, Rift) have their own token bucket (`Net.allowRequest`).
+- Analytics (`src/server/Lib/Analytics.luau`, live servers only): Soul Point / Ichor sources and
+  sinks, and the "Path" funnel (Crossed, FirstKill, Ascended, FirstPiece, SixPieces, EnteredRift, Godlike).
+- UI: on touch the Six Gods HUD becomes a top-centre strip (it sat on the touch buttons); the
+  Arsenal, Boards and Rift windows grow on small screens (`UiKit.fitModal`); D-pad right opens the
+  Arsenal (with gamepad selection), R3 the boards; Phase Select reads "CHOOSE YOUR TAO" and its M1
+  row names the equipped weapon.
+- Debug `give` rejects unknown tiers; new `loadout(player, energy, weapon)` debug command.
+Unverified: touch layout on a real phone (no device emulation over MCP).
+
+## Fair play and phones (2026-11-26, user approved both suggestions)
+- **Proving Marks** (a second road to Ascend for quiet servers): win a ranked round outright with
+  `Rounds.PROVING_MIN_KILLS` (3) kills for a mark; `Rounds.PROVING_MARKS` (5) marks Ascend.
+  With the 2-per-victim cap a mark needs two different victims, so two accounts cannot farm it.
+  Saved in `profile.provingMarks`; HUD shows "win rounds (n/5)". Verified in play: 0 -> 1.
+- **Ranked gear softening**: soul-vs-soul hits on the Far Shore use `Gear.rankedPower` (square
+  root: Legendary 3.5x -> 1.87x, maxed Legendary 6.65x -> 2.58x) and `Gear.rankedArmour` (halved).
+  Islands, gods and the Rift keep full gear. Shop blurbs and the Arsenal show both numbers.
+- **Phone layout** (checked with a phone harness: `DebugViewport` / `DebugTouch` Workspace
+  attributes, Studio only, plus `scratchpad/phone_sim.lua`-style layering at 844x390):
+  - Every screen now honours safe areas: menus (`UiKit.screen`) use CoreUISafeInsets (clear of the
+    notch and Roblox's top buttons), HUD / Wilds HUD use DeviceSafeInsets. `UiKit.area(mode)`
+    gives the safe-area size; `UiKit.onViewport` re-lays out on any change.
+  - Touch cluster re-spaced (no overlapping buttons); TAO button moved into the scaled cluster
+    (it floated unscaled over Ability 4); ULT moved off the Thirst meter; on touch the bottom bar
+    sits left of the cluster.
+  - Roblox's thumbstick and jump button hide while any menu is open (`UiKit.trackModal`,
+    `GuiService.TouchControlsEnabled`): they covered Phase Select's CROSS.
+  - The Six Gods touch strip folds while a menu is open (it covered the Boards close button).
+  - Phase Select compact layout: no heading, wheel and detail lifted, bigger move text.
+  Still small on phones: body text in menus is ~8 pt; a dedicated phone layout would fix it.
+
 ## Ledger
 
 Initialised once in section 1. Never run `init` again.

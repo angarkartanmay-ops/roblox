@@ -27,6 +27,9 @@ local ORDER = {
 	"InputController",
 	"HudController",
 	"NameplateController",
+	"LeaderboardController",
+	"ArsenalController",
+	"RiftController",
 }
 
 local ordered: { string } = {}

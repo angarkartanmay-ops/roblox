@@ -117,7 +117,7 @@ local function group(name: string, anchor: Vector2, position: UDim2, size: Vecto
 	})
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
-	UiKit.autoScale(scale, 0.55, 1.4)
+	UiKit.autoScale(scale, 0.55, 1.4, "device")
 	return frame
 end
 
@@ -651,19 +651,20 @@ local function buildTouch()
 	holdButton(attack, function(on)
 		InputController.setM1Held(on)
 	end)
-	local block = touchButton(touch, "TouchBlock", "BLOCK", UDim2.fromOffset(cx - 140, cy + 30), 96, UiKit.SLOT)
+	local block = touchButton(touch, "TouchBlock", "BLOCK", UDim2.fromOffset(cx - 125, cy + 80), 96, UiKit.SLOT)
 	holdButton(block, function(on)
 		InputController.setBlock(on)
 	end)
-	local dash = touchButton(touch, "TouchDash", "DASH", UDim2.fromOffset(cx + 40, cy - 130), 92, UiKit.SLOT)
+	local dash = touchButton(touch, "TouchDash", "DASH", UDim2.fromOffset(cx + 45, cy - 130), 92, UiKit.SLOT)
 	dash.Activated:Connect(function()
 		InputController.dash()
 	end)
 	local arc: { { name: string, slot: string, dx: number, dy: number } } = {
-		{ name = "TouchAbility1", slot = "Ability1", dx = -150, dy = -40 },
-		{ name = "TouchAbility2", slot = "Ability2", dx = -140, dy = -150 },
-		{ name = "TouchAbility3", slot = "Ability3", dx = -60, dy = -220 },
-		{ name = "TouchAbility4", slot = "Ability4", dx = 50, dy = -235 },
+		-- spaced so no two buttons touch (centres >= the sum of their radii apart)
+		{ name = "TouchAbility1", slot = "Ability1", dx = -135, dy = -25 },
+		{ name = "TouchAbility2", slot = "Ability2", dx = -130, dy = -130 },
+		{ name = "TouchAbility3", slot = "Ability3", dx = -55, dy = -210 },
+		{ name = "TouchAbility4", slot = "Ability4", dx = 50, dy = -225 },
 	}
 	ui.touchSlots = {}
 	for _, entry in arc do
@@ -681,26 +682,21 @@ local function buildTouch()
 		end)
 		ui.touchSlots[slot] = button
 	end
-	local ult = touchButton(touch, "TouchUlt", "ULT", UDim2.fromOffset(cx - 10, cy - 330), 96, UiKit.PANEL_ALT)
+	-- the ULT sits left of the attack cluster (above it, it covered the Thirst meter on phones)
+	local ult = touchButton(touch, "TouchUlt", "ULT", UDim2.fromOffset(cx - 240, cy + 50), 96, UiKit.PANEL_ALT)
 	ult.Activated:Connect(function()
 		InputController.pressSlot("Ultimate")
 	end)
 	ui.touchUlt = ult
-	local mend = touchButton(touch, "TouchMend", "MEND", UDim2.fromOffset(cx - 250, cy - 120), 88, UiKit.SLOT)
+	local mend = touchButton(touch, "TouchMend", "MEND", UDim2.fromOffset(cx - 235, cy - 70), 88, UiKit.SLOT)
 	holdButton(mend, function(on)
 		InputController.setMend(on)
 	end)
 
-	local phase = UiKit.button({
-		Name = "TouchPhase",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 120),
-		Size = UDim2.fromOffset(88, 88),
-		Text = "PHASE",
-		TextSize = 18,
-		Visible = false,
-		Parent = gui,
-	})
+	-- inside the scaled touch group, in the free corner above Mend (it used to float unscaled
+	-- over Ability 4 and the notch)
+	local phase = touchButton(touch, "TouchPhase", "TAO", UDim2.fromOffset(cx - 240, cy - 190), 80, UiKit.SLOT)
+	phase.Visible = false
 	phase.Activated:Connect(function()
 		SelectController.toggle()
 	end)
@@ -708,9 +704,24 @@ local function buildTouch()
 end
 
 local function updateInputMode()
-	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local touch = UiKit.isTouch()
 	ui.touch.Visible = touch
 	ui.touchPhase.Visible = touch
+	-- on touch the bottom bar slides left of the touch cluster (centred, it ran under ULT and Block);
+	-- its last 130 reference units are empty, so its content ends 130 short of the frame's edge
+	local bottom = gui:FindFirstChild("Bottom") :: Frame?
+	local bottomScale = if bottom then bottom:FindFirstChildOfClass("UIScale") else nil
+	local touchScale = ui.touch:FindFirstChildOfClass("UIScale")
+	if bottom and bottomScale and touchScale then
+		if touch then
+			local clusterLeft = 8 + ui.touch.Size.X.Offset * touchScale.Scale + 6
+			bottom.AnchorPoint = Vector2.new(1, 1)
+			bottom.Position = UDim2.new(1, -clusterLeft + 130 * bottomScale.Scale, 1, -4)
+		else
+			bottom.AnchorPoint = Vector2.new(0.5, 1)
+			bottom.Position = UDim2.new(0.5, 0, 1, -8)
+		end
+	end
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -1074,7 +1085,7 @@ function HudController.init(_self: any)
 	gui = UiKit.new("ScreenGui", {
 		Name = "HUD",
 		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, -- clear of a phone's notch and home bar
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 10,
 		Parent = playerGui,
@@ -1112,7 +1123,17 @@ function HudController.start(_self: any)
 	InputController.onNotice(function(text)
 		HudController.toast(text, UiKit.LACQUER)
 	end)
-	updateInputMode()
+	UiKit.onViewport(updateInputMode) -- also re-runs on the Studio DebugTouch override
+	-- a menu on a phone: Roblox's thumbstick and jump button would sit over its buttons
+	local GuiService = game:GetService("GuiService")
+	local hidden = false
+	RunService.Heartbeat:Connect(function()
+		local want = UiKit.isTouch() and UiKit.anyModalOpen()
+		if want ~= hidden then
+			hidden = want
+			GuiService.TouchControlsEnabled = not want
+		end
+	end)
 	UserInputService.LastInputTypeChanged:Connect(updateInputMode)
 	-- Phase Select is a full screen of its own: the HUD under it only showed through its dim.
 	-- Phase Select and the Death Recap both cover the screen; the HUD steps aside for either.

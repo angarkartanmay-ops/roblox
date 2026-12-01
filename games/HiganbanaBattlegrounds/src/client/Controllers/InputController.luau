@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local CombatMath = require(ReplicatedStorage.Shared.CombatMath)
 local Constants = require(ReplicatedStorage.Shared.Constants)
 local Fighters = require(ReplicatedStorage.Shared.Fighters)
+local Loadout = require(ReplicatedStorage.Shared.Loadout)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Effects = require("../Lib/Effects")
 local Remotes = require("../Lib/Remotes")
@@ -285,8 +286,9 @@ function InputController.pressSlot(slot: string)
 		m1Index = index
 		lastM1At = t
 		local finisher = index >= Constants.COMBO_HITS
-		m1ReadyAt = t + fighter.m1.interval + (if finisher then Constants.FINISHER_LOCK else 0)
-		lockUntil = t + fighter.m1.interval * 0.8
+		local m1 = Loadout.m1Of(fighter, model:GetAttribute("WeaponStyle"))
+		m1ReadyAt = t + m1.interval + (if finisher then Constants.FINISHER_LOCK else 0)
+		lockUntil = t + m1.interval * 0.8
 		moveId = Fighters.m1MoveId(index)
 	else
 		if model:GetAttribute("Silenced") == true then
@@ -323,7 +325,9 @@ function InputController.pressSlot(slot: string)
 		end
 	end
 	VfxController.markPredicted(moveId)
-	VfxController.playMove(model, fighter.id, moveId, t, facing, extra)
+	local style = model:GetAttribute("WeaponStyle")
+	local fxId = if move == nil and type(style) == "string" then style else fighter.id
+	VfxController.playMove(model, fxId, moveId, t, facing, extra)
 	Remotes.Action:FireServer(slot, aim)
 end
 

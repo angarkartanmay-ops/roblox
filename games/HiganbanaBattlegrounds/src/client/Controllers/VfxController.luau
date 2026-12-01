@@ -165,7 +165,8 @@ local function contextFor(
 	if type(extra) == "table" and typeof(extra.point) == "Vector3" then
 		point = extra.point
 	end
-	local color = if fighter then Phases.color(fighter.phase) else phaseColor(model)
+	-- An M1 arrives under the weapon's soul (Loadout), so its colour comes from the wielder's phase.
+	local color = if fighter and not Fighters.parseM1(moveId) then Phases.color(fighter.phase) else phaseColor(model)
 	local accent = if fighter then Color3.new(fighter.accent[1], fighter.accent[2], fighter.accent[3]) else WHITE
 	return {
 		model = model,

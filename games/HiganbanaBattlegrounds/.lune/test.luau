@@ -11,6 +11,8 @@ require("../tests/fighters.spec")
 require("../tests/poses.spec")
 require("../tests/farshore.spec")
 require("../tests/wilds.spec")
+require("../tests/gear.spec")
+require("../tests/loadout.spec")
 require("../tests/originality.spec")
 require("../tests/place.spec")
 

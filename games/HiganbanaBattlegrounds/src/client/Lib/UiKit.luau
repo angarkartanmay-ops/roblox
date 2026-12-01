@@ -153,18 +153,163 @@ function UiKit.label(props: { [string]: any }): TextLabel
 	return UiKit.new("TextLabel", base)
 end
 
--- Keep a UIScale matched to the viewport so a layout made at REFERENCE fits any screen.
-function UiKit.autoScale(scale: UIScale, minimum: number?, maximum: number?)
+-- Safe areas. A phone has a notch, rounded corners and a home bar ("device") and Roblox draws its
+-- own buttons along the top ("core", which also excludes the top bar). HUD screens sit in the
+-- device area, menus in the core area, so nothing hides under the notch or Roblox's buttons.
+export type SafeMode = "device" | "core"
+
+local INSETS: { [string]: Enum.ScreenInsets } = {
+	device = Enum.ScreenInsets.DeviceSafeInsets,
+	core = Enum.ScreenInsets.CoreUISafeInsets,
+}
+
+-- Studio phone check: Workspace attribute `DebugViewport` (Vector2) is the screen every layout is
+-- built for, with these insets (an iPhone in landscape); `DebugTouch` (boolean) forces the touch
+-- layout. Live servers ignore both.
+UiKit.DEBUG_INSETS = table.freeze({ left = 47, right = 47, top = 44, bottom = 21 })
+
+local probes: { [string]: ScreenGui } = {}
+
+-- A hidden, empty ScreenGui per inset mode: its AbsoluteSize is that safe area's size.
+local function probe(mode: SafeMode): ScreenGui?
+	local existing = probes[mode]
+	if existing and existing.Parent then
+		return existing
+	end
+	local player = game:GetService("Players").LocalPlayer
+	local playerGui = if player then player:FindFirstChildOfClass("PlayerGui") else nil
+	if not playerGui then
+		return nil
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = `SafeAreaProbe_{mode}`
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = INSETS[mode]
+	gui.Parent = playerGui
+	probes[mode] = gui
+	return gui
+end
+
+local function debugViewport(): Vector2?
+	if game:GetService("RunService"):IsStudio() then
+		local override = game:GetService("Workspace"):GetAttribute("DebugViewport")
+		if typeof(override) == "Vector2" then
+			return override
+		end
+	end
+	return nil
+end
+
+-- The whole screen.
+function UiKit.viewport(): Vector2
+	local override = debugViewport()
+	if override then
+		return override
+	end
 	local camera = game:GetService("Workspace").CurrentCamera
-	local function refresh()
-		local viewport = if camera then camera.ViewportSize else UiKit.REFERENCE
-		local factor = math.min(viewport.X / UiKit.REFERENCE.X, viewport.Y / UiKit.REFERENCE.Y)
-		scale.Scale = math.clamp(factor, minimum or 0.45, maximum or 1.6)
+	return if camera then camera.ViewportSize else UiKit.REFERENCE
+end
+
+-- The size of a safe area (what a ScreenGui with that mode's ScreenInsets can draw in).
+function UiKit.area(mode: SafeMode?): Vector2
+	local which: SafeMode = mode or "device"
+	local override = debugViewport()
+	if override then
+		local i = UiKit.DEBUG_INSETS
+		local top = if which == "core" then i.top else 0
+		return Vector2.new(override.X - i.left - i.right, override.Y - top - i.bottom)
 	end
-	refresh()
+	local gui = probe(which)
+	if gui and gui.AbsoluteSize.X > 0 then
+		return gui.AbsoluteSize
+	end
+	return UiKit.viewport()
+end
+
+-- Give a ScreenGui a safe area (replaces IgnoreGuiInset).
+function UiKit.safe(gui: ScreenGui, mode: SafeMode)
+	gui.ScreenInsets = INSETS[mode]
+end
+
+-- Menus that take over the screen. While one is open on a touch device the HUD hides Roblox's
+-- thumbstick and jump button (GuiService.TouchControlsEnabled), which would otherwise sit over the
+-- menu's buttons and steal their taps.
+local modals: { Instance } = {}
+
+local function shown(item: Instance): boolean
+	if item:IsA("LayerCollector") then
+		return item.Enabled
+	end
+	if not (item :: GuiObject).Visible then
+		return false
+	end
+	local screen = item:FindFirstAncestorWhichIsA("LayerCollector")
+	return screen == nil or screen.Enabled
+end
+
+function UiKit.trackModal(item: Instance)
+	table.insert(modals, item)
+end
+
+function UiKit.anyModalOpen(): boolean
+	for _, item in modals do
+		if item.Parent and shown(item) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Touch-first device: a phone or tablet without a keyboard.
+function UiKit.isTouch(): boolean
+	if game:GetService("RunService"):IsStudio() then
+		local forced = game:GetService("Workspace"):GetAttribute("DebugTouch")
+		if type(forced) == "boolean" then
+			return forced
+		end
+	end
+	local UserInputService = game:GetService("UserInputService")
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+-- Run `fn` now and whenever the screen or a safe area changes (or a Studio debug override does).
+function UiKit.onViewport(fn: () -> ())
+	local Workspace = game:GetService("Workspace")
+	fn()
+	local camera = Workspace.CurrentCamera
 	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(refresh)
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fn)
 	end
+	for _, gui in { probe("device"), probe("core") } do
+		if gui then
+			gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fn)
+		end
+	end
+	Workspace:GetAttributeChangedSignal("DebugViewport"):Connect(fn)
+	Workspace:GetAttributeChangedSignal("DebugTouch"):Connect(fn)
+end
+
+-- Is this a small screen (a phone), where layouts switch to their compact form?
+function UiKit.isCompact(): boolean
+	local area = UiKit.area("core")
+	return math.min(area.X / UiKit.REFERENCE.X, area.Y / UiKit.REFERENCE.Y) < 0.7
+end
+
+-- Keep a UIScale matched to a safe area so a layout made at `reference` (default REFERENCE)
+-- fits any screen. `reference` may be a function, for layouts that change size.
+function UiKit.autoScale(
+	scale: UIScale,
+	minimum: number?,
+	maximum: number?,
+	mode: SafeMode?,
+	reference: (() -> Vector2)?
+)
+	UiKit.onViewport(function()
+		local area = UiKit.area(mode)
+		local ref = if reference then reference() else UiKit.REFERENCE
+		local factor = math.min(area.X / ref.X, area.Y / ref.Y)
+		scale.Scale = math.clamp(factor, minimum or 0.45, maximum or 1.6)
+	end)
 end
 
 -- A full-screen ScreenGui whose `Root` frame is REFERENCE-sized, centred and auto-scaled.
@@ -172,7 +317,7 @@ function UiKit.screen(name: string, order: number, parent: Instance): (ScreenGui
 	local gui = UiKit.new("ScreenGui", {
 		Name = name,
 		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, -- clear of the notch and Roblox's buttons
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = order,
 		Parent = parent,
@@ -187,8 +332,37 @@ function UiKit.screen(name: string, order: number, parent: Instance): (ScreenGui
 	})
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
-	UiKit.autoScale(scale)
+	-- a screen may shrink its reference (UiKit.setReference) for its compact phone layout
+	UiKit.autoScale(scale, nil, nil, "core", function()
+		local ref = root:GetAttribute("Reference")
+		return if typeof(ref) == "Vector2" then ref else UiKit.REFERENCE
+	end)
 	return gui, root
+end
+
+-- Change a UiKit.screen root's reference size (its layout's bounding box) and rescale to fit.
+function UiKit.setReference(root: Frame, size: Vector2)
+	root.Size = UDim2.fromOffset(size.X, size.Y)
+	root:SetAttribute("Reference", size)
+end
+
+-- Grow a centred modal window on small screens (phones): the root scale that fits 1280x720 makes
+-- its text tiny there, so the window gets its own extra UIScale to fill most of the viewport.
+-- Large screens are left alone. `size` is the window's reference size.
+function UiKit.fitModal(window: GuiObject, size: Vector2)
+	local scale = Instance.new("UIScale")
+	scale.Name = "ModalFit"
+	scale.Parent = window
+	UiKit.onViewport(function()
+		local area = UiKit.area("core")
+		local root = math.clamp(math.min(area.X / UiKit.REFERENCE.X, area.Y / UiKit.REFERENCE.Y), 0.45, 1.6)
+		if root >= 0.8 then
+			scale.Scale = 1
+			return
+		end
+		local target = math.min(area.X * 0.98 / size.X, area.Y * 0.98 / size.Y)
+		scale.Scale = math.clamp(target / root, 1, 1.8)
+	end)
 end
 
 -- A lacquer panel with the theme's corner, outline and gold trim.
