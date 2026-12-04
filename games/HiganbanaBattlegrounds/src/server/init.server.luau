@@ -3,6 +3,11 @@
 -- Also exposes a server-only `Debug` BindableFunction (ServerScriptService is never replicated, so
 -- clients cannot reach it) that playtests use to drive the game from the Studio MCP.
 
+-- Never run inside another game's place (see Shared/GameIdentity).
+if not require(game:GetService("ReplicatedStorage").Shared.GameIdentity).check("server") then
+	return
+end
+
 type Service = {
 	init: ((self: Service) -> ())?,
 	start: ((self: Service) -> ())?,

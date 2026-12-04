@@ -5,6 +5,11 @@ if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
 
+-- Never run inside another game's place (see Shared/GameIdentity).
+if not require(game:GetService("ReplicatedStorage").Shared.GameIdentity).check("client") then
+	return
+end
+
 type Controller = {
 	init: ((self: Controller) -> ())?,
 	start: ((self: Controller) -> ())?,

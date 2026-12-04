@@ -1,5 +1,6 @@
 {
   "name": "HiganbanaBattlegrounds",
+  "servePort": 34874,
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -35,7 +36,7 @@
       "$className": "StarterPlayer",
       "$properties": {
         "CameraMaxZoomDistance": 45,
-        "EnableMouseLockOption": true,
+        "EnableMouseLockOption": false,
         "CharacterWalkSpeed": 16
       },
       "StarterPlayerScripts": {

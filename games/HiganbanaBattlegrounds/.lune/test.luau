@@ -15,6 +15,7 @@ require("../tests/gear.spec")
 require("../tests/loadout.spec")
 require("../tests/originality.spec")
 require("../tests/place.spec")
+require("../tests/manual.spec")
 
 local results = Harness.results()
 for _, failure in results.failures do

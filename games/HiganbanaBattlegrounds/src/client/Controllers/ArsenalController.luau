@@ -9,6 +9,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Gear = require(ReplicatedStorage.Shared.Gear)
@@ -272,7 +273,9 @@ local function showShop(_profile: { [string]: any })
 			TextSize = 14,
 			TextColor3 = UiKit.INK_DIM,
 		})
-		action(row, `R$ {product.robux}`, -12, 140, true, function()
+		-- a product without a real id cannot be bought on a live server: say so instead of a dead button
+		local onSale = product.productId ~= 0 or RunService:IsStudio()
+		action(row, if onSale then `R$ {product.robux}` else "SOON", -12, 140, onSale, function()
 			Soul.request("buy", product.key)
 		end)
 	end

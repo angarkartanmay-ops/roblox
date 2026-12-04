@@ -17,7 +17,9 @@ local Workspace = game:GetService("Workspace")
 local Rounds = require(ReplicatedStorage.Shared.Rounds)
 local Godlike = require("../Lib/Godlike")
 local Soul = require("../Lib/Soul")
+local ShiftLock = require("../Lib/ShiftLock")
 local UiKit = require("../Lib/UiKit")
+local ManualController = require("./ManualController")
 local SelectController = require("./SelectController")
 
 local LeaderboardController = {}
@@ -74,7 +76,7 @@ local function buildHud(root: Frame)
 		-- top right, under the kill feed: the top left belongs to Petals and the minimap
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -12, 0, 214),
-		Size = UDim2.fromOffset(300, 170),
+		Size = UDim2.fromOffset(300, 212),
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
@@ -143,6 +145,27 @@ local function buildHud(root: Frame)
 	button("BoardsButton", "BOARDS  [L]", 153, function()
 		LeaderboardController.toggle()
 	end)
+	local guide = UiKit.button({
+		Name = "GuideButton",
+		Text = "HOW TO PLAY  [H]",
+		Position = UDim2.fromOffset(0, 172),
+		Size = UDim2.fromOffset(180, 36),
+		TextSize = 16,
+		Parent = hud,
+	})
+	guide.Activated:Connect(ManualController.toggle)
+	local lock = UiKit.button({
+		Name = "ShiftLockButton",
+		Text = "LOCK  [SHIFT]",
+		Position = UDim2.fromOffset(186, 172),
+		Size = UDim2.fromOffset(114, 36),
+		TextSize = 15,
+		Parent = hud,
+	})
+	ShiftLock.addButton(lock)
+	ShiftLock.onChanged(function(on)
+		lock.BackgroundColor3 = if on then UiKit.LACQUER else UiKit.SLOT
+	end)
 	hudRoot = root
 	hudScale = Instance.new("UIScale")
 	hudScale.Parent = hud
@@ -156,7 +179,9 @@ local function layoutHud()
 	local soul = hud:FindFirstChild("SoulPanel") :: GuiObject?
 	local arsenal = hud:FindFirstChild("ArsenalButton") :: GuiObject?
 	local boards = hud:FindFirstChild("BoardsButton") :: GuiObject?
-	if not (soul and arsenal and boards) then
+	local guide = hud:FindFirstChild("GuideButton") :: GuiObject?
+	local lock = hud:FindFirstChild("ShiftLockButton") :: GuiObject?
+	if not (soul and arsenal and boards and guide and lock) then
 		return
 	end
 	if touch then
@@ -164,28 +189,40 @@ local function layoutHud()
 		hud.Parent = gui
 		hud.AnchorPoint = Vector2.new(0.5, 0)
 		hud.Position = UDim2.new(0.5, 0, 0, 4)
-		hud.Size = UDim2.fromOffset(620, 56)
+		hud.Size = UDim2.fromOffset(728, 56)
 		hudScale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 560), 0.6, 1.2)
 		soul.Visible = false
 		arsenal.Position = UDim2.fromOffset(308, 4)
 		arsenal.Size = UDim2.fromOffset(150, 48)
 		boards.Position = UDim2.fromOffset(466, 4)
-		boards.Size = UDim2.fromOffset(150, 48);
+		boards.Size = UDim2.fromOffset(150, 48)
+		guide.Position = UDim2.fromOffset(624, 4)
+		guide.Size = UDim2.fromOffset(48, 48)
+		lock.Position = UDim2.fromOffset(676, 4)
+		lock.Size = UDim2.fromOffset(48, 48);
 		(arsenal :: any).Text = "ARSENAL"
 		(boards :: any).Text = "BOARDS"
+		(guide :: any).Text = "?"
+		(lock :: any).Text = "🔒"
 	else
 		hud.Parent = hudRoot
 		hud.AnchorPoint = Vector2.new(1, 0)
 		hud.Position = UDim2.new(1, -12, 0, 214)
-		hud.Size = UDim2.fromOffset(300, 170)
+		hud.Size = UDim2.fromOffset(300, 212)
 		hudScale.Scale = 1
 		soul.Visible = true
 		arsenal.Position = UDim2.fromOffset(0, 124)
 		arsenal.Size = UDim2.fromOffset(147, 42)
 		boards.Position = UDim2.fromOffset(153, 124)
-		boards.Size = UDim2.fromOffset(147, 42);
+		boards.Size = UDim2.fromOffset(147, 42)
+		guide.Position = UDim2.fromOffset(0, 172)
+		guide.Size = UDim2.fromOffset(180, 36)
+		lock.Position = UDim2.fromOffset(186, 172)
+		lock.Size = UDim2.fromOffset(114, 36);
 		(arsenal :: any).Text = "ARSENAL  [B]"
 		(boards :: any).Text = "BOARDS  [L]"
+		(guide :: any).Text = "HOW TO PLAY  [H]"
+		(lock :: any).Text = "LOCK  [SHIFT]"
 	end
 end
 

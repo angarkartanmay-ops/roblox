@@ -1,5 +1,6 @@
 {
   "name": "TidebellBattlegrounds",
+  "servePort": 34875,
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -29,7 +30,7 @@
       "$className": "StarterPlayer",
       "$properties": {
         "CameraMaxZoomDistance": 45,
-        "EnableMouseLockOption": true,
+        "EnableMouseLockOption": false,
         "CharacterWalkSpeed": 16
       },
       "StarterPlayerScripts": {

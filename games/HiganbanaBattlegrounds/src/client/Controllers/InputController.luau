@@ -19,7 +19,10 @@ local Loadout = require(ReplicatedStorage.Shared.Loadout)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Effects = require("../Lib/Effects")
 local Remotes = require("../Lib/Remotes")
+local ShiftLock = require("../Lib/ShiftLock")
+local UiKit = require("../Lib/UiKit")
 local AnimationController = require("./AnimationController")
+local CameraController = require("./CameraController")
 local SelectController = require("./SelectController")
 local VfxController = require("./VfxController")
 
@@ -469,6 +472,14 @@ function InputController.start(_self: any)
 	UserInputService.InputEnded:Connect(onInputEnded)
 	RunService.Heartbeat:Connect(onHeartbeat)
 	localPlayer.CharacterAdded:Connect(resetState)
+	-- shift lock on Shift (and the LOCK button on the HUD); menus get the cursor back while open
+	ShiftLock.start({
+		key = Enum.KeyCode.LeftShift,
+		gamepad = Enum.KeyCode.ButtonL3, -- R3 opens the boards
+		cursorFree = UiKit.anyModalOpen,
+		-- face where the camera really looks, not where the combat shake nudges it this frame
+		look = CameraController.unshakenLook,
+	})
 
 	VfxController.onOwnMoveConfirmed(function(moveId)
 		pending[moveId] = nil

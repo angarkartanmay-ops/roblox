@@ -11,6 +11,8 @@ local CameraController = {}
 
 local trauma = 0
 local seed = math.random() * 1000
+-- this frame's shake rotation, already multiplied into Camera.CFrame
+local applied = CFrame.identity
 local grade: ColorCorrectionEffect? = nil
 local flashTimes: { number } = {}
 local baseFov = 70
@@ -109,6 +111,15 @@ function CameraController.fovPunch(amount: number, duration: number)
 	tween:Play()
 end
 
+-- Where the camera looks without this frame's shake (shift lock turns the body to this).
+function CameraController.unshakenLook(): Vector3
+	local cam = camera()
+	if not cam then
+		return Vector3.zAxis
+	end
+	return (cam.CFrame * applied:Inverse()).LookVector
+end
+
 function CameraController.start(_self: any)
 	local cam = camera()
 	if cam then
@@ -117,7 +128,6 @@ function CameraController.start(_self: any)
 	-- The default camera reads its look direction back from Camera.CFrame every frame, so a shake
 	-- left in the CFrame would accumulate (after an ultimate the view drifted off). Undo last
 	-- frame's offset before the camera updates, then add this frame's after it.
-	local applied = CFrame.identity
 	RunService:BindToRenderStep("CombatShakeUndo", Enum.RenderPriority.Camera.Value - 1, function()
 		local current = camera()
 		if current and applied ~= CFrame.identity then

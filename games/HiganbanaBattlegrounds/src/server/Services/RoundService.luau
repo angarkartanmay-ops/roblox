@@ -110,7 +110,8 @@ local function finishRound(id: number)
 			end
 		end
 	end
-	for player, count in kills do
+	-- a copy: addDaily yields on MemoryStore, and a new round clears `kills` meanwhile
+	for player, count in table.clone(kills) do
 		if count > 0 and player.Parent == Players then
 			DataService.update(player, function(d)
 				d.bestRound = math.max(d.bestRound, count)
@@ -120,7 +121,7 @@ local function finishRound(id: number)
 	end
 	local daily = LeaderboardService.refreshDaily()
 	for _, player in Players:GetPlayers() do
-		if Rounds.inTop(daily, player.UserId, Rounds.TOP_N) then
+		if Rounds.ascendsDaily(daily, player.UserId) then
 			ascend(player, "today's Top 50")
 		end
 	end
@@ -190,7 +191,11 @@ function RoundService.start(_self: any)
 		kills[player] = nil
 	end)
 	if Workspace:GetAttribute("RiftServer") == true then
-		return
+		-- no rounds here, but the same-victim cap still needs a fresh window now and then
+		while true do
+			task.wait(Rounds.LENGTH)
+			table.clear(killPairs)
+		end
 	end
 	while true do
 		local t = now()

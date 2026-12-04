@@ -161,6 +161,23 @@ describe("Rounds", function()
 		expect(Rounds.inTop(ranked, 4, 3)):toBeFalsy()
 	end)
 
+	it("Ascend from the daily board only with enough kills", function()
+		local min = Rounds.ASCEND_MIN_DAILY
+		local ranked = {
+			{ userId = 1, name = "a", score = min },
+			{ userId = 2, name = "b", score = min - 1 },
+		}
+		expect(Rounds.ascendsDaily(ranked, 1)):toBeTruthy()
+		expect(Rounds.ascendsDaily(ranked, 2)):toBeFalsy()
+		expect(Rounds.ascendsDaily(ranked, 3)):toBeFalsy()
+	end)
+
+	it("cap huge saved currencies instead of wiping them", function()
+		local data = Profile.migrate({ soulPoints = 5e9, ichor = -3 })
+		expect(data.soulPoints):toBe(Profile.MAX_CURRENCY - 1)
+		expect(data.ichor):toBe(0)
+	end)
+
 	it("give a Proving Mark only to a clear winner with enough kills", function()
 		local min = Rounds.PROVING_MIN_KILLS
 		expect(Rounds.earnsMark({ { userId = 1, name = "a", score = min } }, 1)):toBeTruthy()

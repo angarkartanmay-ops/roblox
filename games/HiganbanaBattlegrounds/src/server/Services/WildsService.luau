@@ -679,7 +679,9 @@ local function think(wild: Wild, now: number)
 
 	if not anyoneNear(wild.home, SLEEP_RANGE) then
 		wild.target = nil
-		if wild.boss and humanoid.Health < humanoid.MaxHealth then
+		-- The Rift's Master God has one life and the party paid Elixir for the fight: a wipe (everyone
+		-- dead or respawning at once) must not heal it back to full.
+		if wild.boss and not wild.slot.noRespawn and humanoid.Health < humanoid.MaxHealth then
 			resetBoss(wild)
 		end
 		return

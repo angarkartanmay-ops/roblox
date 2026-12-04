@@ -10,6 +10,7 @@ require("../tests/fighters.spec")
 require("../tests/poses.spec")
 require("../tests/originality.spec")
 require("../tests/place.spec")
+require("../tests/manual.spec")
 
 local results = Harness.results()
 for _, failure in results.failures do

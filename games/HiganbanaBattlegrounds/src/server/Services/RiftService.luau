@@ -787,7 +787,7 @@ function RiftService.start(_self: any)
 			MessagingService:SubscribeAsync(GODLIKE_TOPIC, function(message)
 				local data = message.Data
 				if type(data) == "table" and type(data.u) == "number" and type(data.t) == "number" then
-					task.spawn(LeaderboardService.addGodlike, data.u, tostring(data.n), data.t)
+					task.spawn(LeaderboardService.addGodlike, data.u, tostring(data.n), data.t, false)
 					StatsService.announce(`{tostring(data.n)} felled the Master God and is GODLIKE!`, GOLD)
 				end
 			end)

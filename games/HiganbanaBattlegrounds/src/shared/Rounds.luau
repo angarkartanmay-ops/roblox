@@ -10,6 +10,8 @@ Rounds.RESULTS = 8
 Rounds.FIGHT = Rounds.LENGTH - Rounds.RESULTS
 Rounds.DAY = 86400
 Rounds.TOP_N = 50 -- the daily Top 50 Ascend
+-- ...with at least this many kills today, so one kill on a quiet day is not enough
+Rounds.ASCEND_MIN_DAILY = 10
 Rounds.PODIUM = 3
 -- The Proving, a second road to Ascend for quiet servers: win a round outright with at least
 -- PROVING_MIN_KILLS kills (with SAME_VICTIM_CAP that needs two different victims, so two accounts
@@ -85,6 +87,17 @@ function Rounds.inTop(ranked: { Entry }, userId: number, n: number): boolean
 		local entry = ranked[index]
 		if entry.userId == userId and entry.score > 0 then
 			return true
+		end
+	end
+	return false
+end
+
+-- Does today's ranked board Ascend `userId`? Top N with at least ASCEND_MIN_DAILY kills.
+function Rounds.ascendsDaily(ranked: { Entry }, userId: number): boolean
+	for index = 1, math.min(Rounds.TOP_N, #ranked) do
+		local entry = ranked[index]
+		if entry.userId == userId then
+			return entry.score >= Rounds.ASCEND_MIN_DAILY
 		end
 	end
 	return false

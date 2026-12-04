@@ -108,6 +108,12 @@ local function save(player: Player, release: boolean): boolean
 			if record and record.lock and record.lock.server ~= SERVER_ID then
 				return nil, nil -- the lock moved: never overwrite another server's session
 			end
+			-- A background save (autosave, purchase, Rift launch) that lands after the leave-save
+			-- released the lock must not take it back: the player's next server would see a lock
+			-- with no session behind it and kick them for up to LOCK_EXPIRY.
+			if not release and not (record and record.lock) then
+				return nil, nil
+			end
 			written = true
 			return { data = data, lock = if release then nil else { server = SERVER_ID, time = os.time() } }, {
 				player.UserId,

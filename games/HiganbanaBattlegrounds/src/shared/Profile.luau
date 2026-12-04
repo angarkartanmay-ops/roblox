@@ -33,10 +33,11 @@ Profile.RECEIPT_MEMORY = 200
 Profile.MAX_CURRENCY = 1e9
 
 local function number(value: unknown, fallback: number): number
-	if type(value) == "number" and value == value and math.abs(value) < Profile.MAX_CURRENCY then
-		return value
+	if type(value) ~= "number" or value ~= value then
+		return fallback -- not a number, or NaN
 	end
-	return fallback
+	-- a huge (or infinite) value is capped, never wiped to the fallback
+	return math.clamp(value, -(Profile.MAX_CURRENCY - 1), Profile.MAX_CURRENCY - 1)
 end
 
 local function item(value: unknown): GearItem

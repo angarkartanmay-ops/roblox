@@ -169,6 +169,8 @@ function LeaderboardService.addDaily(userId: number, name: string, kills: number
 	local day = localDaily[key]
 	if not day then
 		day = {}
+		-- a new day: yesterday's fallback board is no longer shown, so let it go
+		table.clear(localDaily)
 		localDaily[key] = day
 	end
 	local entry: Entry = day[userId] or { userId = userId, name = name, score = 0 }
@@ -305,8 +307,9 @@ local function refreshGodlike()
 	end
 end
 
--- Crown a soul GODLIKE until `untilTime` (os.time). Yields.
-function LeaderboardService.addGodlike(userId: number, name: string, untilTime: number)
+-- Crown a soul GODLIKE until `untilTime` (os.time). Yields. `persist` false only updates this
+-- server's copy (other servers hearing the news: the crowning server already wrote the store).
+function LeaderboardService.addGodlike(userId: number, name: string, untilTime: number, persist: boolean?)
 	local t = os.time()
 	local filtered = {}
 	for _, entry in godlike do
@@ -316,7 +319,7 @@ function LeaderboardService.addGodlike(userId: number, name: string, untilTime: 
 	end
 	table.insert(filtered, { u = userId, n = name, t = untilTime })
 	godlike = filtered
-	local store = godlikeStore
+	local store = if persist == false then nil else godlikeStore
 	if store then
 		pcall(function()
 			store:UpdateAsync(GODLIKE_KEY, function(old: any)
